@@ -13,7 +13,6 @@
       "$ref": "#/definitions/GlobalConfig",
       "description": "Global configuration options",
       "default": {
-        "enable": [],
         "disable": [],
         "exclude": [],
         "include": [],
@@ -30,7 +29,7 @@
       }
     },
     "per-file-ignores": {
-      "description": "Per-file rule ignores: maps file patterns to lists of rules to ignore.\nPatterns are relative to the project root; a leading `~/` expands to the\nhome directory and absolute paths are matched as written.\nExample: { \"README.md\": [\"MD033\"], \"docs/**/*.md\": [\"MD013\"] }",
+      "description": "Per-file rule ignores: maps file patterns to lists of rules to ignore.\nPatterns are relative to the project root; a leading `~/` expands to the\nhome directory and absolute paths are matched as written.\n\n```toml\n[per-file-ignores]\n\"README.md\" = [\"MD033\"]\n\"docs/**/*.md\" = [\"MD013\"]\n```",
       "type": "object",
       "additionalProperties": {
         "type": "array",
@@ -41,7 +40,7 @@
       "default": {}
     },
     "per-file-flavor": {
-      "description": "Per-file flavor overrides: maps file patterns to Markdown flavors.\nPatterns are relative to the project root; a leading `~/` expands to the\nhome directory and absolute paths are matched as written.\nExample: { \"docs/**/*.md\": MkDocs, \"**/*.mdx\": MDX }\nUses IndexMap to preserve config file order for \"first match wins\" semantics",
+      "description": "Per-file flavor overrides: maps file patterns to Markdown flavors.\nPatterns are relative to the project root; a leading `~/` expands to the\nhome directory and absolute paths are matched as written.\nThe first matching pattern wins.\n\n```toml\n[per-file-flavor]\n\"docs/**/*.md\" = \"mkdocs\"\n\"**/*.mdx\" = \"mdx\"\n```",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/definitions/MarkdownFlavor"
@@ -69,12 +68,11 @@
       }
     },
     "enable": {
-      "description": "Enabled rules",
+      "description": "Rules to enable exclusively. Omit this setting to use the default rules.\nAn explicitly empty list selects an empty base rule set.",
       "type": "array",
       "items": {
         "type": "string"
-      },
-      "default": []
+      }
     },
     "disable": {
       "description": "Disabled rules",
@@ -200,7 +198,7 @@
       "default": true
     },
     "fixable": {
-      "description": "Rules that are allowed to be fixed when --fix is used\nIf specified, only these rules will be fixed",
+      "description": "Rules allowed to apply automatic fixes. An empty list allows all otherwise eligible fixes.\nA nonempty list limits fixes to the listed rules. Other enabled rules still report violations.",
       "type": "array",
       "items": {
         "type": "string"
@@ -208,7 +206,7 @@
       "default": []
     },
     "unfixable": {
-      "description": "Rules that should never be fixed, even when --fix is used\nTakes precedence over fixable",
+      "description": "Rules whose fixes are blocked even when listed in fixable. An empty list blocks no fixes.\nThese rules still report violations when enabled.",
       "type": "array",
       "items": {
         "type": "string"
@@ -1351,12 +1349,11 @@
       "type": "object",
       "properties": {
         "enable": {
-          "description": "Enabled rules",
+          "description": "Rules to enable exclusively. Omit this setting to use the default rules.\nAn explicitly empty list selects an empty base rule set.",
           "type": "array",
           "items": {
             "type": "string"
-          },
-          "default": []
+          }
         },
         "disable": {
           "description": "Disabled rules",
@@ -1397,7 +1394,7 @@
           "type": ["string", "null"]
         },
         "fixable": {
-          "description": "Rules that are allowed to be fixed when --fix is used\nIf specified, only these rules will be fixed",
+          "description": "Rules allowed to apply automatic fixes. An empty list allows all otherwise eligible fixes.\nA nonempty list limits fixes to the listed rules. Other enabled rules still report violations.",
           "type": "array",
           "items": {
             "type": "string"
@@ -1405,7 +1402,7 @@
           "default": []
         },
         "unfixable": {
-          "description": "Rules that should never be fixed, even when --fix is used\nTakes precedence over fixable",
+          "description": "Rules whose fixes are blocked even when listed in fixable. An empty list blocks no fixes.\nThese rules still report violations when enabled.",
           "type": "array",
           "items": {
             "type": "string"
@@ -1461,7 +1458,7 @@
       "minimum": 0
     },
     "MarkdownFlavor": {
-      "description": "Markdown flavor/dialect. Accepts: standard, gfm, mkdocs, mdx, pandoc, quarto, obsidian, kramdown, azure_devops, myst, hugo, mdg, gh-aw (preview). Aliases: commonmark/github map to standard, qmd/rmd/rmarkdown map to quarto, jekyll maps to kramdown, azure/ado map to azure_devops, mystmd maps to myst, goldmark maps to hugo, markdown_with_gherkin maps to mdg.",
+      "description": "Markdown flavor/dialect. Accepts: standard, gfm, mkdocs, mdx, pandoc, quarto, obsidian, kramdown, azure_devops, myst, hugo, mdg, gh-aw (preview). Aliases: commonmark/github map to standard, qmd/rmd/rmarkdown map to quarto, jekyll maps to kramdown, azure-devops/azure/ado map to azure_devops, mystmd maps to myst, goldmark maps to hugo, markdown_with_gherkin maps to mdg.",
       "type": "string",
       "enum": [
         "standard",
@@ -1479,6 +1476,7 @@
         "kramdown",
         "jekyll",
         "azure_devops",
+        "azure-devops",
         "azure",
         "ado",
         "myst",
@@ -1851,6 +1849,16 @@
       "description": "Heading levels should only increment by one level at a time",
       "type": "object",
       "properties": {
+        "exdoc-headings": {
+          "description": "Preserve ExDoc admonition titles and tab headings.",
+          "type": "boolean",
+          "default": false
+        },
+        "exdoc_headings": {
+          "description": "Preserve ExDoc admonition titles and tab headings.",
+          "type": "boolean",
+          "default": false
+        },
         "front-matter-title": {
           "description": "Whether a title field in front matter counts as an implicit level-1 heading",
           "type": "boolean",
@@ -2039,7 +2047,7 @@
           "default": false
         },
         "ignore-code-languages": {
-          "description": "Fence languages whose tabs are never reported (default: empty).\nMatched case-insensitively against the first word of the info string.\nOnly has an effect when `code-blocks` is true, and an indented code block\nhas no info string, so it can never match.",
+          "description": "Fence languages whose tabs are never reported (default: empty).\nKnown GitHub Linguist names and aliases match the same language.\nOther fence labels match by spelling, ignoring ASCII case.\nOnly has an effect when `code-blocks` is true, and an indented code block\nhas no info string, so it can never match.",
           "type": "array",
           "items": {
             "type": "string"
@@ -2047,7 +2055,7 @@
           "default": []
         },
         "ignore_code_languages": {
-          "description": "Fence languages whose tabs are never reported (default: empty).\nMatched case-insensitively against the first word of the info string.\nOnly has an effect when `code-blocks` is true, and an indented code block\nhas no info string, so it can never match.",
+          "description": "Fence languages whose tabs are never reported (default: empty).\nKnown GitHub Linguist names and aliases match the same language.\nOther fence labels match by spelling, ignoring ASCII case.\nOnly has an effect when `code-blocks` is true, and an indented code block\nhas no info string, so it can never match.",
           "type": "array",
           "items": {
             "type": "string"
@@ -2623,6 +2631,11 @@
           "default": 1,
           "minimum": 0,
           "maximum": 255
+        },
+        "front-matter-title-pattern": {
+          "description": "Regex matching front matter title lines, or an exact field-name shorthand\nsuch as `title`. An empty string disables front matter title detection.",
+          "type": "string",
+          "default": "title"
         },
         "severity": {
           "$ref": "#/definitions/Severity"
@@ -3697,14 +3710,14 @@
       "type": "object",
       "properties": {
         "absolute-links": {
-          "description": "How to handle absolute links (paths starting with /)\n- \"ignore\" (default): Skip validation for absolute links\n- \"warn\": Report a warning for absolute links\n- \"relative_to_docs\": Resolve relative to MkDocs docs_dir and validate\n- \"relative_to_roots\": Resolve relative to one or more configured root directories One of `ignore`, `warn`, `relative_to_docs`, `relative_to_roots`.",
-          "default": "ignore",
-          "type": "string"
+          "description": "How to handle absolute links (paths starting with /)\n- \"ignore\" (default): Skip validation for absolute links\n- \"warn\": Report a warning for absolute links\n- \"relative-to-docs\" or \"relative_to_docs\": Resolve relative to MkDocs docs_dir and validate\n- \"relative-to-roots\" or \"relative_to_roots\": Resolve relative to one or more configured root directories",
+          "type": "string",
+          "default": "ignore"
         },
         "absolute_links": {
-          "description": "How to handle absolute links (paths starting with /)\n- \"ignore\" (default): Skip validation for absolute links\n- \"warn\": Report a warning for absolute links\n- \"relative_to_docs\": Resolve relative to MkDocs docs_dir and validate\n- \"relative_to_roots\": Resolve relative to one or more configured root directories One of `ignore`, `warn`, `relative_to_docs`, `relative_to_roots`.",
-          "default": "ignore",
-          "type": "string"
+          "description": "How to handle absolute links (paths starting with /)\n- \"ignore\" (default): Skip validation for absolute links\n- \"warn\": Report a warning for absolute links\n- \"relative-to-docs\" or \"relative_to_docs\": Resolve relative to MkDocs docs_dir and validate\n- \"relative-to-roots\" or \"relative_to_roots\": Resolve relative to one or more configured root directories",
+          "type": "string",
+          "default": "ignore"
         },
         "check-frontmatter": {
           "description": "Also check path-shaped values in the document's frontmatter.\n\nOff by default, because frontmatter has no syntax marking a value as a\nlink: a path-shaped value is only a guess at one. Static-site generators\nalso resolve frontmatter paths from the site root rather than the\ndocument's own directory, so checking them like body links reports\nworking paths as broken.\n\nEnable it for projects whose frontmatter paths really are relative to\nthe document, and use `ignore-frontmatter-fields` for the keys that are\nnot.\n\nExample:\n```toml\n[MD057]\ncheck-frontmatter = true\nignore-frontmatter-fields = [\"image\", \"cover\"]\n```",
