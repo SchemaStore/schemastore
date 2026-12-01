@@ -193,9 +193,49 @@
       }
     },
     "catalog": {
-      "$comment": "https://pnpm.io/catalogs",
-      "description": "Define dependency version ranges as reusable constants,\nfor later reference in package.json files.\nThis (singular) field creates a catalog named default.\n",
-      "anyOf": [{ "$ref": "#/definitions/dependency" }, { "type": "null" }]
+      "$comment": "https://pnpm.io/catalogs and https://pnpm.io/settings/other#catalogentries-and-catalogunused",
+      "description": "Define dependency version ranges as reusable constants,\nfor later reference in package.json files.\nThis (singular) field creates a catalog named default.\nThe packages may also be nested under catalog.entries to configure cleanup and pnpm add behavior alongside them; without entries, a key named unused refers to a package.",
+      "anyOf": [
+        { "$ref": "#/definitions/dependency" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "description": "The packages of the default catalog, mapping package names to version ranges. May be an empty map.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 214
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "mode": {
+              "description": "Controls if and how dependencies are added to the default catalog, when running pnpm add. strict - only allows dependency versions from the catalog; adding a dependency outside the catalog's version range causes an error. prefer - prefers catalog versions, but falls back to direct dependencies if no compatible version is found. manual (default) - does not automatically add dependencies to the catalog. When a file sets both catalog.mode and the top-level catalogMode setting, catalog.mode wins.",
+              "type": "string",
+              "enum": ["strict", "prefer", "manual"],
+              "default": "manual"
+            },
+            "defaultSaveTarget": {
+              "description": "Chooses where pnpm add saves a dependency: default for the default catalog, or the name of a named catalog under catalogs. The command-line flags --save-catalog and --save-catalog-name take precedence. When a file sets both catalog.defaultSaveTarget and the top-level saveCatalogName setting, catalog.defaultSaveTarget wins.",
+              "type": "string",
+              "default": "default"
+            },
+            "unused": {
+              "description": "ignore (the default) or prune. Pruning removes unused catalog entries during installation and covers the default catalog and all named catalogs in catalogs. When a file sets both catalog.unused and catalogPrune, catalog.unused wins.",
+              "type": "string",
+              "enum": ["ignore", "prune"],
+              "default": "ignore"
+            }
+          }
+        },
+        { "type": "null" }
+      ]
     },
     "catalogs": {
       "description": "Define arbitrarily named catalogs",
@@ -206,7 +246,7 @@
       }
     },
     "catalogMode": {
-      "description": "Controlling if and how dependencies are added to the default catalog",
+      "description": "Controlling if and how dependencies are added to the default catalog. When the catalog field uses the object form and sets catalog.mode, catalog.mode wins.",
       "oneOf": [
         {
           "type": "string",
@@ -219,7 +259,7 @@
       "type": "boolean"
     },
     "catalogPrune": {
-      "description": "When set to true, pnpm will remove unused catalog entries during installation. `cleanupUnusedCatalogs` is the deprecated spelling of this setting and continues to work; when both are set, `catalogPrune` wins.",
+      "description": "When set to true, pnpm will remove unused catalog entries during installation. `cleanupUnusedCatalogs` is the deprecated spelling of this setting and continues to work; when both are set, `catalogPrune` wins. When the catalog field uses the object form and sets catalog.unused, catalog.unused wins over this setting.",
       "type": "boolean"
     },
     "onlyBuiltDependencies": {
