@@ -1,0 +1,80 @@
+#:schema ../../schemas/json/rotonda.json
+log_level = "info"
+log_target = "syslog"
+log_facility = "Daemon"
+log_file = "./rotonda.log"
+roto_script = "filters.roto"
+http_listen = ["[::]:8080", "127.0.0.1:8081"]
+
+[units.bmp-in]
+type = "bmp-tcp-in"
+listen = "[::]:11019"
+router_id_template = "{sys_name}-{router_ip}"
+filter_name = "bmp_in"
+tracing_mode = "IfRequested"
+
+[units.bgp-in]
+type = "bgp-tcp-in"
+listen = "10.1.0.254:179"
+my_asn = 64512
+my_bgp_id = [10, 1, 0, 254]
+filter_name = "bgp_in"
+
+[units.bgp-in.peers."10.1.0.1"]
+name = "PeerA"
+remote_asn = []
+protocols = ["Ipv4Unicast", "Ipv4Multicast", "Ipv6Unicast"]
+
+[units.bgp-in.peers."10.1.0.2"]
+name = "PeerB"
+remote_asn = 64513
+hold_time = 90
+protocols = ["Ipv4Unicast", "Ipv6Unicast"]
+addpath = ["Ipv4Unicast"]
+
+[units.bgp-in.peers."10.2.0.0/16"]
+name = "PeerC"
+remote_asn = [64514, 64515]
+
+[units.mrt-in]
+type = "mrt-file-in"
+filename = ["path/to/bview.mrt", "path/to/update1.mrt"]
+update_path = "path/to/updates"
+
+[units.rtr]
+type = "rtr-tcp-in"
+remote = "[::1]:3323"
+retry = 60
+initial_version = 2
+
+[units.rib]
+type = "rib"
+sources = ["bmp-in", "bgp-in", "mrt-in", "rtr"]
+filter_name = "rib_in"
+
+[units.rib.query_limits.more_specifics]
+shortest_prefix_ipv4 = 8
+shortest_prefix_ipv6 = 19
+
+[targets.null]
+type = "null-out"
+sources = ["rib"]
+
+[targets.logfile]
+type = "file-out"
+sources = "bmp-in"
+format = "json"
+filename = "/tmp/rotonda.json"
+
+[targets.mqtt]
+type = "mqtt-out"
+sources = ["bmp-in", "bgp-in", "rib"]
+destination = "localhost:1883"
+qos = 1
+client_id = "rotonda"
+topic_template = "rotonda/{id}"
+connect_retry_secs = 60
+publish_max_secs = 5
+queue_size = 1000
+username = "rotonda"
+password = "secret"
