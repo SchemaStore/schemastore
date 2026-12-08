@@ -1,0 +1,505 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/garage.json",
+  "title": "Garage configuration",
+  "description": "Configuration file (`garage.toml`) for Garage, an S3-compatible distributed object storage service.\nhttps://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/",
+  "type": "object",
+  "definitions": {
+    "capacity": {
+      "description": "A size in bytes: an integer, or a string with a unit suffix such as `1M`, `256MiB` or `10G` (parsed with the `bytesize` crate).",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^([0-9]+|([0-9]+\\.?[0-9]*|\\.[0-9]+) *([Bb]|[KkMmGgTtPpEe][Ii]?[Bb]?))$"
+        }
+      ]
+    },
+    "socketAddr": {
+      "description": "An IP address and a port, for example `[::]:3901` or `0.0.0.0:3901`.",
+      "type": "string",
+      "pattern": "^(\\[[0-9A-Fa-f:.]+(%[^\\]]+)?\\]|[0-9]{1,3}(\\.[0-9]{1,3}){3}):[0-9]{1,5}$"
+    },
+    "unixOrTcpSocketAddr": {
+      "description": "An IP address and a port, for example `[::]:3900`, or an absolute path to a Unix socket.",
+      "type": "string",
+      "pattern": "^(/.*|(\\[[0-9A-Fa-f:.]+(%[^\\]]+)?\\]|[0-9]{1,3}(\\.[0-9]{1,3}){3}):[0-9]{1,5})$"
+    },
+    "dataDir": {
+      "description": "A data directory with its attributes.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Path to the data directory.",
+          "type": "string"
+        },
+        "capacity": {
+          "description": "Capacity of the drive, as a size string such as `2T`. Required unless `read_only` is `true`.",
+          "type": "string",
+          "pattern": "^([0-9]+|([0-9]+\\.?[0-9]*|\\.[0-9]+) *([Bb]|[KkMmGgTtPpEe][Ii]?[Bb]?))$",
+          "examples": ["2T", "500G"]
+        },
+        "read_only": {
+          "description": "Whether this is a legacy read-only data directory. A read-only directory must not have a `capacity`.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": ["path"],
+      "if": {
+        "properties": {
+          "read_only": {
+            "const": true
+          }
+        },
+        "required": ["read_only"]
+      },
+      "then": {
+        "not": {
+          "required": ["capacity"],
+          "properties": {
+            "capacity": true
+          }
+        }
+      },
+      "else": {
+        "required": ["capacity"],
+        "properties": {
+          "capacity": true
+        }
+      }
+    }
+  },
+  "properties": {
+    "metadata_dir": {
+      "description": "The directory in which Garage will store its metadata. This contains the node identifier, the network configuration and the peer list, the list of buckets and keys as well as the index of all objects, object version and object blocks.\nStore this folder on a fast SSD drive if possible to maximize Garage's performance.",
+      "type": "string",
+      "examples": ["/var/lib/garage/meta"]
+    },
+    "data_dir": {
+      "description": "The directory in which Garage will store the data blocks of objects. This folder can be placed on an HDD.\nSince `v0.9.0`, this can also be a list of data directories, each with a `path` and either a `capacity` or `read_only = true`.",
+      "oneOf": [
+        {
+          "type": "string",
+          "examples": ["/var/lib/garage/data"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/dataDir"
+          }
+        }
+      ]
+    },
+    "metadata_fsync": {
+      "description": "Whether to enable synchronous mode for the database engine or not. This reduces the risk of metadata corruption in case of power failures, at the cost of a significant drop in write performance.",
+      "type": "boolean",
+      "default": false
+    },
+    "data_fsync": {
+      "description": "Whether to `fsync` data blocks and their containing directory after they are saved to disk. This might reduce the risk that a data block is lost in rare situations such as simultaneous node losing power, at the cost of a moderate drop in write performance.",
+      "type": "boolean",
+      "default": false
+    },
+    "disable_scrub": {
+      "description": "Disable the automatic scrub of the data directory, which Garage runs approximately once per month to check the integrity of all data files and rebuild the corrupted ones.",
+      "type": "boolean",
+      "default": false
+    },
+    "use_local_tz": {
+      "description": "Run the lifecycle worker at midnight in the local timezone instead of at midnight in UTC.",
+      "type": "boolean",
+      "default": false
+    },
+    "metadata_snapshots_dir": {
+      "description": "The directory in which Garage will store metadata snapshots. By default, Garage stores snapshots into a `snapshots/` subdirectory of `metadata_dir`.",
+      "type": "string",
+      "examples": ["/var/lib/garage/snapshots"]
+    },
+    "metadata_auto_snapshot_interval": {
+      "description": "If set, Garage will automatically take a snapshot of the metadata DB file at a regular interval. Any duration string that can be parsed by the `fundu_systemd` crate is accepted.",
+      "type": "string",
+      "examples": ["6h"]
+    },
+    "block_size": {
+      "$ref": "#/definitions/capacity",
+      "description": "Garage splits stored objects in consecutive chunks of size `block_size` (except the last one which might be smaller). The default size is 1MiB.",
+      "default": 1048576,
+      "examples": ["1M", "10MiB"]
+    },
+    "block_max_concurrent_writes_per_request": {
+      "description": "Maximum number of parallel block writes per PUT request. Higher values may improve throughput but increase memory usage. Recommended values: 10-30 for NVMe, 3-10 for spinning HDD.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 3
+    },
+    "replication_factor": {
+      "description": "Number of copies of each data block (since `v1.0.0`). Can be any positive integer smaller or equal the node count in your cluster: `1` for single-node clusters or to disable replication, `3` is the recommended setting. Uneven values are more favorable. Must be the same on all nodes.",
+      "type": "integer",
+      "minimum": 1,
+      "examples": [1, 2, 3]
+    },
+    "consistency_mode": {
+      "description": "Read and write behavior of the cluster (since `v1.0.0`).\n- `consistent`: read and write quorums guarantee read-after-write consistency.\n- `degraded`: lowers the read quorum to `1`.\n- `dangerous`: lowers both the read and write quorums to `1`.",
+      "type": "string",
+      "enum": ["consistent", "degraded", "dangerous"],
+      "default": "consistent"
+    },
+    "replication_mode": {
+      "description": "Legacy option, no longer supported. Use `replication_factor` and `consistency_mode` instead.",
+      "not": {}
+    },
+    "compression_level": {
+      "description": "Zstd compression level to use for storing blocks. Values between `1` (faster compression) and `19` (smaller file) are standard levels, `20` to `22` are \"ultra\" levels, `0` lets zstd choose a default, and `-1` to `-99` are faster levels. Set to `'none'` to totally deactivate zstd.",
+      "default": 1,
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^[Nn][Oo][Nn][Ee]$"
+        }
+      ],
+      "examples": [1, 3, "none"]
+    },
+    "block_ram_buffer_max": {
+      "$ref": "#/definitions/capacity",
+      "description": "A limit on the total size of data blocks kept in RAM by S3 API nodes awaiting to be sent to storage nodes asynchronously (since `v0.9.4`). When the limit is reached, backpressure is applied back to the S3 client. The default value is 256MiB.",
+      "default": 268435456,
+      "examples": ["256MiB"]
+    },
+    "block_max_concurrent_reads": {
+      "description": "The maximum number of blocks (individual files in the data directory) open simultaneously for reading (since `v1.3.0` / `v2.1.0`).",
+      "type": "integer",
+      "minimum": 0,
+      "default": 16
+    },
+    "allow_world_readable_secrets": {
+      "description": "Skip the permission check of secret files, which makes sure that they are not world-readable. Useful when POSIX ACLs (or more complex chmods) are used. Can also be set with the `GARAGE_ALLOW_WORLD_READABLE_SECRETS` environment variable.",
+      "type": "boolean",
+      "default": false
+    },
+    "rpc_secret": {
+      "description": "The RPC secret shared between all nodes of the cluster: a 32-byte hex-encoded random string, which can be generated with `openssl rand -hex 32`. Can also be set with the `GARAGE_RPC_SECRET` environment variable. Do not set both `rpc_secret` and `rpc_secret_file`.",
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{64}$"
+    },
+    "rpc_secret_file": {
+      "description": "Path to a file that contains the RPC secret (since `v0.8.2`). Can also be set with the `GARAGE_RPC_SECRET_FILE` environment variable.",
+      "type": "string"
+    },
+    "rpc_bind_addr": {
+      "$ref": "#/definitions/socketAddr",
+      "description": "The address and port on which to bind for inter-cluster communications (RPC). The port should be the same one that other nodes use to contact the node, even behind a NAT.",
+      "examples": ["[::]:3901"]
+    },
+    "rpc_bind_outgoing": {
+      "description": "If enabled, pre-bind all sockets for outgoing connections to the same IP address used for listening (the IP address specified in `rpc_bind_addr`) before trying to connect to remote nodes (since `v0.9.2`).",
+      "type": "boolean",
+      "default": false
+    },
+    "rpc_public_addr": {
+      "description": "The address and port that other nodes need to use to contact this node for RPC calls. Optional but recommended.",
+      "type": "string",
+      "examples": ["[fc00:1::1]:3901"]
+    },
+    "rpc_public_addr_subnet": {
+      "description": "In case `rpc_public_addr` is not set, but autodiscovery is used, this filters the list of automatically discovered IPs to a specific subnet.",
+      "type": "string",
+      "examples": ["2001:0db8:f00:b00::/64"]
+    },
+    "rpc_ping_timeout_msec": {
+      "description": "Timeout for ping messages between nodes, in milliseconds.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "rpc_timeout_msec": {
+      "description": "Timeout for RPC calls between nodes, in milliseconds.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "bootstrap_peers": {
+      "description": "A list of peer identifiers on which to contact other Garage peers of this cluster, with the syntax `<node public key>@<node public IP or hostname>:<port>`.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "examples": [
+          "563e1ac825ee3323aa441e72c26d1030d6d4414aeb3dd25287c531e7fc2bc95d@[fc00:1::1]:3901"
+        ]
+      },
+      "default": []
+    },
+    "consul_discovery": {
+      "description": "Discover other nodes of the cluster using Consul. Nodes need to set `rpc_public_addr` for this to work.",
+      "type": "object",
+      "properties": {
+        "api": {
+          "description": "The Consul API to use for service registration: `catalog` (uses the `/v1/catalog` endpoints, with mTLS if `client_cert` and `client_key` are given) or `agent` (uses the `/v1/agent` endpoints, with an optional `token`).",
+          "type": "string",
+          "enum": ["catalog", "agent"],
+          "default": "catalog"
+        },
+        "consul_http_addr": {
+          "description": "The full HTTP(S) address of the Consul server.",
+          "type": "string",
+          "examples": ["https://127.0.0.1:8500"]
+        },
+        "service_name": {
+          "description": "The service name under which Garage's RPC ports are announced.",
+          "type": "string",
+          "examples": ["garage-daemon"]
+        },
+        "ca_cert": {
+          "description": "TLS CA certificate to use when communicating with Consul over TLS.",
+          "type": "string"
+        },
+        "client_cert": {
+          "description": "TLS client certificate to use when communicating with Consul over TLS. Only available when `api = \"catalog\"`.",
+          "type": "string"
+        },
+        "client_key": {
+          "description": "TLS client key to use when communicating with Consul over TLS. Only available when `api = \"catalog\"`.",
+          "type": "string"
+        },
+        "token": {
+          "description": "Token to use for communication with Consul. Only available when `api = \"agent\"`.",
+          "type": "string"
+        },
+        "tls_skip_verify": {
+          "description": "Skip server hostname verification in TLS handshake. `ca_cert` is ignored when this is set.",
+          "type": "boolean",
+          "default": false
+        },
+        "tags": {
+          "description": "Additional list of tags to add during service registration.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "meta": {
+          "description": "Additional map of service meta to add during service registration.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "datacenters": {
+          "description": "List of datacenters that allow Garage to do service discovery when Consul is configured in WAN federation.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "examples": [["dc1", "dc2", "dc3"]]
+        }
+      },
+      "required": ["consul_http_addr", "service_name"]
+    },
+    "kubernetes_discovery": {
+      "description": "Discover other nodes of the cluster using Kubernetes custom resources.",
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "description": "The namespace in which the custom resources are configured.",
+          "type": "string"
+        },
+        "service_name": {
+          "description": "Label added to the advertised resources to filter them, to allow for multiple deployments in a single namespace.",
+          "type": "string"
+        },
+        "skip_crd": {
+          "description": "Disable the automatic creation and patching of the `garagenodes.deuxfleurs.fr` CRD. You will need to create the CRD manually.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": ["namespace", "service_name"]
+    },
+    "db_engine": {
+      "description": "Database engine to use for metadata (since `v0.8.0`). `fjall` support is experimental. `heed` is an alias of `lmdb`, and `sqlite3` and `rusqlite` are aliases of `sqlite`.",
+      "type": "string",
+      "enum": ["lmdb", "heed", "sqlite", "sqlite3", "rusqlite", "fjall"],
+      "default": "lmdb"
+    },
+    "lmdb_map_size": {
+      "$ref": "#/definitions/capacity",
+      "description": "The map size used by LMDB, which is the size of the virtual memory region used for mapping the database file. This is the maximum size the metadata database can take. Defaults to 1GiB on 32-bit machines and 1TiB on 64-bit machines.",
+      "examples": ["1T"]
+    },
+    "fjall_block_cache_size": {
+      "$ref": "#/definitions/capacity",
+      "description": "Block cache size for the Fjall database engine."
+    },
+    "s3_api": {
+      "description": "Configuration for the S3 API.",
+      "type": "object",
+      "properties": {
+        "api_bind_addr": {
+          "$ref": "#/definitions/unixOrTcpSocketAddr",
+          "description": "The IP and port on which to bind for accepting S3 API calls. Since `v0.8.5`, a path can be used to create a Unix socket with 0222 mode. This endpoint does not support TLS.",
+          "examples": ["[::]:3900"]
+        },
+        "s3_region": {
+          "description": "Garage will accept S3 API calls that are targeted to this S3 region. API calls targeted to other regions fail with an `AuthorizationHeaderMalformed` error.",
+          "type": "string",
+          "examples": ["garage"]
+        },
+        "root_domain": {
+          "description": "The optional suffix to access buckets using vhost-style in addition to path-style requests.",
+          "type": "string",
+          "examples": [".s3.example.com"]
+        },
+        "public_endpoint": {
+          "description": "The publicly reachable endpoint for accessing this Garage cluster. This must be a full URI with the `http://` or `https://` scheme.",
+          "type": "string",
+          "examples": ["https://s3.example.com"]
+        },
+        "public_endpoint_path_style": {
+          "description": "Whether to use path-style URLs when advertising the public URL of an object to a client. If it is not defined and `root_domain` is not set, it defaults to `true`. It must not be `false` when `root_domain` is not set.",
+          "type": "boolean"
+        }
+      },
+      "required": ["s3_region"],
+      "if": {
+        "properties": {
+          "public_endpoint_path_style": {
+            "const": false
+          }
+        },
+        "required": ["public_endpoint_path_style"]
+      },
+      "then": {
+        "required": ["root_domain"],
+        "properties": {
+          "root_domain": true
+        }
+      }
+    },
+    "k2v_api": {
+      "description": "Configuration for the K2V API.",
+      "type": "object",
+      "properties": {
+        "api_bind_addr": {
+          "$ref": "#/definitions/unixOrTcpSocketAddr",
+          "description": "The IP and port on which to bind for accepting K2V API calls, or a path to a Unix socket.",
+          "examples": ["[::]:3904"]
+        },
+        "public_endpoint": {
+          "description": "The publicly reachable endpoint for the K2V API, used in auto-generated client configurations. This must be a full URI with the `http://` or `https://` scheme.",
+          "type": "string"
+        }
+      },
+      "required": ["api_bind_addr"]
+    },
+    "s3_web": {
+      "description": "Configuration for serving the content of buckets as websites.",
+      "type": "object",
+      "properties": {
+        "bind_addr": {
+          "$ref": "#/definitions/unixOrTcpSocketAddr",
+          "description": "The IP and port on which to bind for accepting HTTP requests to buckets configured for website access. Since `v0.8.5`, a path can be used to create a Unix socket with 0222 mode.",
+          "examples": ["[::]:3902"]
+        },
+        "root_domain": {
+          "description": "The optional suffix appended to bucket names for the corresponding HTTP Host. If this is not defined, the bucket name must always match the requested hostname.",
+          "type": "string",
+          "examples": [".web.example.com"]
+        },
+        "add_host_to_metrics": {
+          "description": "Whether to include the requested domain name (HTTP `Host` header) in the Prometheus metrics of the web endpoint.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": ["bind_addr"]
+    },
+    "admin": {
+      "description": "Configuration for the administration and monitoring HTTP API.",
+      "type": "object",
+      "properties": {
+        "api_bind_addr": {
+          "$ref": "#/definitions/unixOrTcpSocketAddr",
+          "description": "If specified, Garage will bind an HTTP server to this port and address for administration features. Since `v0.8.5`, a path can be used to create a Unix socket with 0220 mode.",
+          "examples": ["0.0.0.0:3903"]
+        },
+        "metrics_token": {
+          "description": "The token for accessing the Prometheus metrics endpoint (`/metrics`). Can also be set with the `GARAGE_METRICS_TOKEN` environment variable. Do not set both `metrics_token` and `metrics_token_file`.",
+          "type": "string"
+        },
+        "metrics_token_file": {
+          "description": "Path to a file that contains the metrics token. Can also be set with the `GARAGE_METRICS_TOKEN_FILE` environment variable.",
+          "type": "string"
+        },
+        "metrics_require_token": {
+          "description": "If `true`, accessing the metrics endpoint always requires an access token (since `v2.0.0`).",
+          "type": "boolean",
+          "default": false
+        },
+        "admin_token": {
+          "description": "The token for accessing all administration functions on the admin endpoint, except the metrics endpoint. Can also be set with the `GARAGE_ADMIN_TOKEN` environment variable. Do not set both `admin_token` and `admin_token_file`.",
+          "type": "string"
+        },
+        "admin_token_file": {
+          "description": "Path to a file that contains the admin token. Can also be set with the `GARAGE_ADMIN_TOKEN_FILE` environment variable.",
+          "type": "string"
+        },
+        "trace_sink": {
+          "description": "The address of an OpenTelemetry collector to which Garage sends traces.",
+          "type": "string",
+          "examples": ["http://localhost:4317"]
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": ["metrics_token", "metrics_token_file"],
+            "properties": {
+              "metrics_token": true,
+              "metrics_token_file": true
+            }
+          }
+        },
+        {
+          "not": {
+            "required": ["admin_token", "admin_token_file"],
+            "properties": {
+              "admin_token": true,
+              "admin_token_file": true
+            }
+          }
+        }
+      ]
+    },
+    "allow_punycode": {
+      "description": "Allow creating buckets with names containing punycode.",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "metadata_dir",
+    "data_dir",
+    "replication_factor",
+    "rpc_bind_addr",
+    "s3_api"
+  ],
+  "allOf": [
+    {
+      "not": {
+        "required": ["rpc_secret", "rpc_secret_file"],
+        "properties": {
+          "rpc_secret": true,
+          "rpc_secret_file": true
+        }
+      }
+    }
+  ]
+}

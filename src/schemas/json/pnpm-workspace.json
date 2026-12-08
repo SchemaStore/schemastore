@@ -6,6 +6,12 @@
   "description": "JSON schema for pnpm-workspace.yaml files",
   "type": "object",
   "definitions": {
+    "envVariable": {
+      "$comment": "https://pnpm.io/settings",
+      "description": "An environment variable placeholder that pnpm expands when it reads the file: ${NAME}, ${NAME-fallback} (fallback when NAME is unset) or ${NAME:-fallback} (fallback when NAME is unset or empty).",
+      "type": "string",
+      "pattern": "^\\$\\{[^${}]+\\}$"
+    },
     "dependency": {
       "$comment": "https://www.schemastore.org/package.json",
       "description": "Dependencies are specified with a simple hash of package name to version range.\nThe version range is a string which has one or more space-separated descriptors.\nDependencies can also be identified with a tarball or git URL.\n",
@@ -108,6 +114,14 @@
           ]
         }
       }
+    },
+    "includedSettings": {
+      "description": "Settings delegated to an included source.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
     }
   },
   "properties": {
@@ -119,10 +133,109 @@
         "type": "string"
       }
     },
+    "include": {
+      "$comment": "https://pnpm.io/config-includes",
+      "description": "Delegates settings to other YAML files and to config dependencies. Added in pnpm v12.15.0.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "patternProperties": {
+        "^\\.\\.?/.*\\.(ya?ml)$": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/includedSettings"
+            },
+            {
+              "const": "*"
+            }
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/includedSettings"
+      }
+    },
+    "bootConfig": {
+      "description": "Sets the release-age and trust policy pnpm applies when installing config dependencies and the pnpm version pinned by the packageManager field, before the regular configuration is loaded. Added in pnpm v12.15.0.",
+      "type": "object",
+      "properties": {
+        "minimumReleaseAge": {
+          "description": "The minimum number of minutes that must pass after a version is published before pnpm will install it.",
+          "type": "number"
+        },
+        "minimumReleaseAgeExclude": {
+          "description": "Packages that are exempt from the minimumReleaseAge check.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "trustPolicy": {
+          "description": "When set to no-downgrade, installation fails if a package's trust level has decreased compared to previous releases.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": ["off", "no-downgrade"]
+            }
+          ]
+        },
+        "trustPolicyExclude": {
+          "description": "Packages or versions that are allowed to install even if they don't satisfy the trust policy requirement.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "catalog": {
-      "$comment": "https://pnpm.io/catalogs",
-      "description": "Define dependency version ranges as reusable constants,\nfor later reference in package.json files.\nThis (singular) field creates a catalog named default.\n",
-      "anyOf": [{ "$ref": "#/definitions/dependency" }, { "type": "null" }]
+      "$comment": "https://pnpm.io/catalogs and https://pnpm.io/settings/other#catalogentries-and-catalogunused",
+      "description": "Define dependency version ranges as reusable constants,\nfor later reference in package.json files.\nThis (singular) field creates a catalog named default.\nThe packages may also be nested under catalog.entries to configure cleanup and pnpm add behavior alongside them; without entries, a key named unused refers to a package.",
+      "anyOf": [
+        { "$ref": "#/definitions/dependency" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "description": "The packages of the default catalog, mapping package names to version ranges. May be an empty map.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 214
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "mode": {
+              "description": "Controls if and how dependencies are added to the default catalog, when running pnpm add. strict - only allows dependency versions from the catalog; adding a dependency outside the catalog's version range causes an error. prefer - prefers catalog versions, but falls back to direct dependencies if no compatible version is found. manual (default) - does not automatically add dependencies to the catalog. When a file sets both catalog.mode and the top-level catalogMode setting, catalog.mode wins.",
+              "type": "string",
+              "enum": ["strict", "prefer", "manual"],
+              "default": "manual"
+            },
+            "defaultSaveTarget": {
+              "description": "Chooses where pnpm add saves a dependency: default for the default catalog, or the name of a named catalog under catalogs. The command-line flags --save-catalog and --save-catalog-name take precedence. When a file sets both catalog.defaultSaveTarget and the top-level saveCatalogName setting, catalog.defaultSaveTarget wins.",
+              "type": "string",
+              "default": "default"
+            },
+            "unused": {
+              "description": "ignore (the default) or prune. Pruning removes unused catalog entries during installation and covers the default catalog and all named catalogs in catalogs. When a file sets both catalog.unused and catalogPrune, catalog.unused wins.",
+              "type": "string",
+              "enum": ["ignore", "prune"],
+              "default": "ignore"
+            }
+          }
+        },
+        { "type": "null" }
+      ]
     },
     "catalogs": {
       "description": "Define arbitrarily named catalogs",
@@ -133,7 +246,7 @@
       }
     },
     "catalogMode": {
-      "description": "Controlling if and how dependencies are added to the default catalog",
+      "description": "Controlling if and how dependencies are added to the default catalog. When the catalog field uses the object form and sets catalog.mode, catalog.mode wins.",
       "oneOf": [
         {
           "type": "string",
@@ -146,7 +259,7 @@
       "type": "boolean"
     },
     "catalogPrune": {
-      "description": "When set to true, pnpm will remove unused catalog entries during installation. `cleanupUnusedCatalogs` is the deprecated spelling of this setting and continues to work; when both are set, `catalogPrune` wins.",
+      "description": "When set to true, pnpm will remove unused catalog entries during installation. `cleanupUnusedCatalogs` is the deprecated spelling of this setting and continues to work; when both are set, `catalogPrune` wins. When the catalog field uses the object form and sets catalog.unused, catalog.unused wins over this setting.",
       "type": "boolean"
     },
     "onlyBuiltDependencies": {
@@ -159,6 +272,11 @@
     "overrides": {
       "description": "Used to override any dependency in the dependency graph.",
       "type": "object"
+    },
+    "warnUnusedOverrides": {
+      "description": "When true, an install that resolves the whole dependency graph warns about every entry in overrides that matched no dependency. Only overrides declared in pnpm-workspace.yaml are checked; entries added by a config dependency or an updateConfig hook are not. Added in pnpm v12.23.0.",
+      "type": "boolean",
+      "default": true
     },
     "packageExtensions": {
       "description": "Used to extend the existing package definitions with additional information.",
@@ -184,6 +302,135 @@
         }
       },
       "additionalProperties": false
+    },
+    "ghReleaseTools": {
+      "$comment": "https://pnpm.io/settings/dependency-resolution#ghreleasetools",
+      "description": "Describes the releases of a repository that a gh-release: tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the <owner>/<repository> of the specifier. pnpm ignores this setting in the global configuration file; set it in pnpm-workspace.yaml. Added in pnpm v12.27.0.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "asset": {
+            "description": "The template of the asset's file name. Without it, pnpm picks the asset by its name.",
+            "type": "string"
+          },
+          "format": {
+            "description": "The archive format. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format.",
+            "type": "string",
+            "enum": ["tar.gz", "tar.xz", "zip", "gz", "raw"]
+          },
+          "append_ext": {
+            "description": "false keeps asset as written. Otherwise, when format is set, pnpm appends it to an asset name that has no archive extension.",
+            "type": "boolean"
+          },
+          "complete_windows_ext": {
+            "description": "false keeps the names of a Windows asset and its programs as written. Otherwise pnpm appends .exe to one that has no extension.",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "The tool's commands. Each has a name, and a src template when its program is not at the top of the archive under that name. Without files, the command is the dependency's alias, and pnpm downloads each archive to find its program.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The command's name.",
+                  "type": "string"
+                },
+                "src": {
+                  "description": "The template of the program's path inside the archive.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "replacements": {
+            "description": "What {{.OS}} and {{.Arch}} render in place of linux, darwin, windows, amd64, and arm64.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "overrides": {
+            "description": "The other fields for single platforms. An item applies to the platforms its goos and goarch name. The first item that applies is used.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "goos": {
+                  "description": "The operating system the override applies to.",
+                  "type": "string",
+                  "enum": ["linux", "darwin", "windows"]
+                },
+                "goarch": {
+                  "description": "The architecture the override applies to.",
+                  "type": "string",
+                  "enum": ["amd64", "arm64"]
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": ["tar.gz", "tar.xz", "zip", "gz", "raw"]
+                },
+                "append_ext": {
+                  "type": "boolean"
+                },
+                "complete_windows_ext": {
+                  "type": "boolean"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["name"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "src": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "replacements": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "supported_envs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "version_prefix": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "supported_envs": {
+            "description": "The platforms the tool is installed on: operating systems, architectures, <system>/<architecture> pairs, or all.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version_prefix": {
+            "description": "What a release tag has before its version, such as widget- for widget-1.2.3. pnpm skips the tags without it.",
+            "type": "string"
+          }
+        }
+      }
     },
     "packageConfigs": {
       "description": "Per-workspace-project pnpm settings that replace project-specific .npmrc files.",
@@ -373,29 +620,61 @@
       }
     },
     "supportedArchitectures": {
-      "description": "Specifies architectures for which you'd like to install optional dependencies, even if they don't match the architecture of the system running the install.",
-      "type": "object",
-      "properties": {
-        "os": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+      "description": "Specifies architectures for which you'd like to install optional dependencies, even if they don't match the architecture of the system running the install. Either a mapping of os, cpu, and libc lists, or a list of exact platform tags to prepare. Since pnpm v12.26.0, the object form also accepts resolve, fetch, and required lists of platform tags, for a lockfile that covers more platforms than each machine downloads.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "os": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cpu": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "libc": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "resolve": {
+              "description": "Limits lockfile coverage to these platform tags, for optional dependencies, runtimes, aqua tools, and the optional dependencies of config dependencies. A resolve entry of current records the host in the lockfile. Added in pnpm v12.26.0.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fetch": {
+              "description": "Selects which optional dependencies to install and which aqua tool binaries to cache locally, as platform tags. Defaults to [current]. Changing only fetch works with a frozen lockfile. Added in pnpm v12.26.0.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "required": {
+              "description": "Makes resolution fail when an aqua tool lacks a download for one of these platform tags. Each listed platform must also appear in resolve when resolve is set. Optional dependencies stay optional. Added in pnpm v12.26.0.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
         },
-        "cpu": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "libc": {
+        {
+          "description": "Exact platforms to prepare, as platform tags: <os>-<cpu>, then the C library for Linux musl (linux-x64-musl), then floors and ABI such as linux-x64-manylinux_2_28, darwin-arm64-macos_14_0, win32-x64-windows_10_0, linux-x64-napi8, or linux-x64-node127. current includes the platform running the install. A list that names exactly one platform, without current, also decides which platform variant of a package pnpm links. Added in pnpm v12.5.0.",
           "type": "array",
           "items": {
             "type": "string"
           }
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "ignoredOptionalDependencies": {
       "description": "A list of optional dependencies that the install should be skipped.",
@@ -403,6 +682,11 @@
       "items": {
         "type": "string"
       }
+    },
+    "forceIgnoresPlatform": {
+      "description": "When true, pnpm install --force also installs optional dependencies whose os, cpu, or libc do not match the host. When false, --force refetches every package but still skips optional dependencies built for other platforms. pnpm v11 behaved as if this setting were true; prefer supportedArchitectures to install optional dependencies for other platforms on purpose. Added in pnpm v12.7.0.",
+      "type": "boolean",
+      "default": false
     },
     "executionEnv": {
       "type": "object",
@@ -445,22 +729,113 @@
       "type": "string"
     },
     "nodeLinker": {
-      "description": "Defines what linker should be used for installing Node packages.",
+      "description": "Defines what linker should be used for installing Node packages. Scalar values remain supported. The object form selects a linker with type and groups linker-specific options with it: isolated accepts hoist, hoisted accepts hoistingLimits, and loaded accepts excluded. Configuration sources replace the selected linker; options from a higher-priority object override the same options from lower-priority sources. PNPM_CONFIG_NODE_LINKER and --config.node-linker accept the object as JSON.",
       "oneOf": [
         {
           "type": "string",
-          "enum": ["isolated", "hoisted", "pnp"]
+          "enum": ["isolated", "hoisted", "pnp", "loaded"]
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "isolated"
+                },
+                "hoist": {
+                  "description": "true selects the defaults: public: [] and private: ['*']. false disables both. An object sets the public and private pattern lists; public patterns take precedence when both match.",
+                  "oneOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "public": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "private": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "hoisted"
+                },
+                "hoistingLimits": {
+                  "description": "none hoists as far as possible, workspaces only as far as each workspace package, dependencies only up to each workspace package's direct dependencies.",
+                  "type": "string",
+                  "enum": ["none", "workspaces", "dependencies"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "loaded"
+                },
+                "excluded": {
+                  "description": "With nodeLinker.type: loaded, materialize these package names and their complete dependency trees in the global virtual store. Names match all installed versions and peer contexts. Packages outside these trees load directly from the store. Build approval settings still apply.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
         }
       ]
     },
     "nodeExperimentalPackageMap": {
-      "description": "When true, pnpm injects the generated node_modules/.package-map.json into pnpm-managed Node.js script environments by adding Node's --experimental-package-map option to NODE_OPTIONS. see https://pnpm.io/settings/node-modules#nodeexperimentalpackagemap",
+      "description": "When true, pnpm injects the generated node_modules/.package-map.json into pnpm-managed Node.js script environments by adding Node's --experimental-package-map option to NODE_OPTIONS. see https://pnpm.io/settings/node-modules#nodeexperimentalpackagemap. Deprecated since pnpm v12.13.0: use nodePackageMap.mode instead. true is the same as mode: load and false the same as mode: off; nodePackageMap wins when both are set in the same place.",
       "type": "boolean"
     },
     "nodePackageMapType": {
-      "description": "Controls how node_modules/.package-map.json is generated. standard - only declared dependencies are available through the package map. loose - also maps packages that are reachable through the installed node_modules layout, which can allow undeclared hoisted dependencies to resolve.",
+      "description": "Controls how node_modules/.package-map.json is generated. standard - only declared dependencies are available through the package map. loose - also maps packages that are reachable through the installed node_modules layout, which can allow undeclared hoisted dependencies to resolve. Deprecated since pnpm v12.13.0: use nodePackageMap.type instead; nodePackageMap wins when both are set in the same place.",
       "type": "string",
       "enum": ["standard", "loose"]
+    },
+    "nodePackageMap": {
+      "description": "Groups the package-map settings, which control node_modules/.package-map.json during isolated and hoisted installs. Replaces nodeExperimentalPackageMap and nodePackageMapType, which still work; nodePackageMap takes precedence when both are set in the same place. Added in pnpm v12.13.0.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "off - pnpm writes no package map, and an install removes a map that an earlier install left. write-only - pnpm writes the package map for other tools to read; Node.js does not load it. load - pnpm also adds Node's --experimental-package-map option to NODE_OPTIONS in pnpm-managed Node.js script environments.",
+          "type": "string",
+          "enum": ["off", "write-only", "load"],
+          "default": "off"
+        },
+        "type": {
+          "description": "Controls how node_modules/.package-map.json is generated. standard - only declared dependencies are available through the package map. loose - also maps packages that are reachable through the installed node_modules layout, which can allow undeclared hoisted dependencies to resolve.",
+          "type": "string",
+          "enum": ["standard", "loose"],
+          "default": "standard"
+        }
+      }
     },
     "symlink": {
       "description": "When symlink is set to false, pnpm creates a virtual store directory without any symlinks. It is a useful setting together with nodeLinker=pnp.",
@@ -484,11 +859,14 @@
       "type": "number"
     },
     "virtualStoreType": {
-      "description": "Determines where the virtual store is located. When set to project, a separate virtual store is created in each project's node_modules/.pnpm. When set to global, a single store is shared by every project on the machine, with each project's node_modules holding only symlinks into it. Added in pnpm v11.23.0.",
+      "description": "Determines where the virtual store is located. When set to project, a separate virtual store is created in each project's node_modules/.pnpm. When set to global, a single store is shared by every project on the machine, with each project's node_modules holding only symlinks into it. The value may also be an environment variable placeholder such as ${PNPM_VIRTUAL_STORE_TYPE:-global}. Added in pnpm v11.23.0.",
       "oneOf": [
         {
           "type": "string",
           "enum": ["project", "global"]
+        },
+        {
+          "$ref": "#/definitions/envVariable"
         }
       ]
     },
@@ -525,6 +903,12 @@
       "description": "Makes pnpm install work against a read-only package store (such as a Nix store or OCI image layer). When enabled, pnpm opens the store's SQLite database in immutable mode and never writes to the store. Works best together with --offline and --frozen-lockfile; incompatible with --force. Added in pnpm v11.7.0.",
       "type": "boolean"
     },
+    "storeIndexFormat": {
+      "description": "How the store records which files each package has. sqlite - one index.db database; SQLite's locking only works between processes on one machine, so this format is for a store on a local disk. files - one file per package in the store's index directory, for a store on a network filesystem that several machines use at once, such as a store shared by CI jobs; each entry is written to a temporary file and renamed into place, so concurrent jobs need no locks. The format belongs to the store: once the index directory exists, every pnpm process uses it whatever its own setting says, and the packages recorded in an existing index.db are not carried over when switching. pnpm v11 reads only index.db. Added in pnpm v12.13.0.",
+      "type": "string",
+      "enum": ["sqlite", "files"],
+      "default": "sqlite"
+    },
     "strictStorePkgContentCheck": {
       "description": "Some registries allow the exact same content to be published under different package names and/or versions. ",
       "type": "boolean"
@@ -535,6 +919,40 @@
     },
     "lockfile": {
       "description": "When set to false, pnpm won't read or generate a pnpm-lock.yaml file.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "includeResolutionSettings": {
+              "description": "When set to true, pnpm records autoDedupe, dedupeInjectedDeps, dedupePeerDependents and linkWorkspacePackages in the settings section of pnpm-lock.yaml. A lockfile that records other values than the current settings is outdated: pnpm install resolves it again, and pnpm install --frozen-lockfile fails. Added in pnpm v12.10.0.",
+              "type": "boolean",
+              "default": false
+            },
+            "integrityTarget": {
+              "description": "With integrityTarget: tar, pnpm-lock.yaml pins the hash of every package's uncompressed tar instead of the compressed .tgz, so the lockfile no longer changes when a registry recompresses its tarballs or serves them as tars. pnpm learns a version's tar hash from the store or by downloading it once, and pnpm audit signatures ties the tar hash to the signed .tgz integrity. Added in pnpm v12.15.0.",
+              "type": "string",
+              "enum": ["tar"]
+            },
+            "format": {
+              "description": "The format pnpm writes pnpm-lock.yaml in. v13 is the experimental JSON-like format planned for pnpm 13: JSON indented with tabs, with a trailing comma after every entry, which is still valid YAML. It has one packages entry per package version in place of the packages and snapshots sections, so updating a peer dependency changes only the lines that record its version. pnpm reads lockfiles in both formats whatever this setting is, but pnpm versions without this setting cannot read a v13 lockfile. Added in pnpm v12.19.0.",
+              "type": "string",
+              "enum": ["v9", "v13"],
+              "default": "v9"
+            }
+          }
+        }
+      ]
+    },
+    "lockfileDir": {
+      "description": "The directory in which pnpm-lock.yaml is written, instead of the directory of pnpm-workspace.yaml. A lockfileDir that points at the default lockfile directory installs the same way as leaving it unset.",
+      "type": "string"
+    },
+    "frozenLockfile": {
+      "description": "When true, installation fails if the lockfile is missing or needs to be updated.",
       "type": "boolean"
     },
     "preferFrozenLockfile": {
@@ -544,6 +962,11 @@
     "lockfileIncludeTarballUrl": {
       "description": "Add the full URL to the package's tarball to every entry in pnpm-lock.yaml.",
       "type": "boolean"
+    },
+    "maxTarballUnpackedSize": {
+      "description": "Caps the total number of bytes the files of one package may unpack to. Added in pnpm v12.15.0.",
+      "type": "number",
+      "default": 4294967296
     },
     "gitBranchLockfile": {
       "description": "When set to true, the generated lockfile name after installation will be named based on the current branch name to completely avoid merge conflicts.",
@@ -605,8 +1028,18 @@
       "type": "number"
     },
     "noProxy": {
-      "description": "A comma-separated string of domain extensions that a proxy should not be used for.",
-      "type": "string"
+      "description": "A comma-separated string of domain extensions that a proxy should not be used for, or a boolean. A null value leaves the setting unset. Since pnpm v12.23.0, any other type fails validation.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "strictSsl": {
       "description": "Whether or not to do SSL key validation when making requests to the registry via HTTPS.",
@@ -648,9 +1081,24 @@
       "description": "When true, any missing non-optional peer dependencies are automatically installed.",
       "type": "boolean"
     },
+    "autoInstallPeersFromHighestMatch": {
+      "description": "When set to true, pnpm joins conflicting peer dependency ranges with || and installs the highest version that satisfies any of them. For example, if one dependency requires react@^16.0.0 and another requires react@^17.0.0, pnpm installs the highest react@17. Only semver ranges can be joined; conflicting paths, aliases, or tags leave the peer dependency missing, and identical non-semver specifiers are preserved.",
+      "type": "boolean",
+      "default": false
+    },
     "dedupePeerDependents": {
       "description": "When this setting is set to true, packages with peer dependencies will be deduplicated after peers resolution.",
       "type": "boolean"
+    },
+    "projectScopedOptionalPeers": {
+      "description": "When true, a project gets a missing optional peer dependency only if the project's own dependencies already install a version of it. The workspace root's dependencies also count if resolvePeersFromWorkspaceRoot is true; a version that only another workspace project's dependencies install does not. dedupePeerDependents keeps deduplicating everything else, and this setting has no effect when dedupePeerDependents is false, because optional peers are already resolved only from the project's own dependencies then. Changing this setting changes the lockfile. Added in pnpm v12.19.0.",
+      "type": "boolean",
+      "default": false
+    },
+    "addMissingPeerTypes": {
+      "description": "When true, every peer dependency of a dependency also makes the matching @types package an optional peer of it: pnpm links the project's @types package (e.g. @types/react for a peer dependency on react) next to every package that peer-depends on the library, as with any optional peer dependency. This lets TypeScript find the types of a peer dependency when the global virtual store is on. A package that already declares the @types package keeps its own declaration, and no @types package nothing in the workspace depends on is installed. Changing this setting changes the lockfile. Added in pnpm v12.12.0.",
+      "type": "boolean",
+      "default": false
     },
     "strictPeerDependencies": {
       "description": "If this is enabled, commands will fail if there is a missing or invalid peer dependency in the tree.",
@@ -668,6 +1116,11 @@
           "enum": ["always", "auto", "never"]
         }
       ]
+    },
+    "progress": {
+      "description": "Controls whether dependency and download progress lines are printed during installation. When set to false (or --no-progress is passed), progress output is suppressed. Warnings, lifecycle script output, and the dependency summary are still printed. Added in pnpm v12.6.0.",
+      "type": "boolean",
+      "default": true
     },
     "loglevel": {
       "description": "Any logs at or higher than the given level will be shown. ",
@@ -741,8 +1194,15 @@
               "description": "Save a package's build output to the cache. Default true.",
               "type": "boolean"
             },
+            "exclude": {
+              "description": "Packages whose build depends on something pnpm cannot include in the cache key, such as the system libraries a native addon links against. pnpm builds the listed packages in every project and never restores or saves their builds through the side-effects cache, locally or on a remoteCache server. Entries use the same name, @scope/*, and name@version patterns as minimumReleaseAgeExclude, including the scoped name pattern with exact version (@myorg/tool-*@1.2.3) added in pnpm v12.26.0. Added in pnpm v12.14.0.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "remote": {
-              "description": "Reuse builds across machines by restoring signed, organization-scoped artifacts through a pnpr server instead of running the package's lifecycle scripts locally. Added in pnpm v11.25.0 and v12.0.0. Fields describing the act of signing (publish, keyId, builderId, imageDigest, architectureBaseline, buildEnv, trustedKeys, privateKey) are refused in pnpm-workspace.yaml and read from the global configuration file or the environment instead.",
+              "description": "Reuse builds across machines by restoring signed, organization-scoped artifacts instead of running the package's lifecycle scripts locally. The artifacts live on the server remoteCache names: a pnpr server, or, since pnpm v12.12.0, a server that speaks the Turborepo Remote Cache API. Added in pnpm v11.25.0 and v12.0.0. The organization and the trust material are set under remoteCache since pnpm v12.12.0 and can still be set here, where they lived before; remoteCache wins where both set a field. Fields describing the act of signing (publish, keyId, builderId, imageDigest, architectureBaseline, buildEnv, trustedKeys, privateKey) are refused in pnpm-workspace.yaml and read from the global configuration file or the environment instead.",
               "type": "object",
               "additionalProperties": false,
               "properties": {
@@ -758,6 +1218,25 @@
                   }
                 }
               }
+            },
+            "key": {
+              "description": "Tells pnpm what the dependency builds of the project depend on, so builds made for different targets get their own side-effects cache entries in one store. pnpm saves a build under a key that names the platform, the CPU architecture, and the Node.js major that run the install, for example linux;x64;node22. Added in pnpm v12.26.0.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "env": {
+                  "description": "Environment variables whose values the builds depend on, such as the npm_config_runtime that Electron projects set. pnpm hashes their names and values into the key of every build; it stores only the hash, never the values.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "excludeNodeVersion": {
+                  "description": "true leaves the Node.js major out of the key, for a project whose builds target a runtime other than the Node.js that runs pnpm. The platform and the architecture stay in the key.",
+                  "type": "boolean",
+                  "default": false
+                }
+              }
             }
           }
         }
@@ -766,6 +1245,17 @@
     "sideEffectsCacheReadonly": {
       "description": "Only use the side effects cache if present, do not create it for new packages. The older spelling of sideEffectsCache: { read: true, write: false }.",
       "type": "boolean"
+    },
+    "remoteCache": {
+      "description": "The server that shares task results and dependency builds between machines, and the keys every shared artifact is signed and verified with. Read by both sideEffectsCache.remote and the task cache of pnpm pipeline. Only org may be set in pnpm-workspace.yaml; the fields naming the server and its trust material (url, team, trustedKeys, publish, privateKey, keyId, builderId, imageDigest, architectureBaseline, buildEnv) are read from the global configuration file or the PNPM_REMOTE_CACHE_* environment variables instead, and setting them here fails with ERR_PNPM_WORKSPACE_REMOTE_CACHE_TRUST. Added in pnpm v12.12.0.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "description": "The organization that owns the artifacts. On a pnpr server, one of the organizations it declares under artifacts.orgs. It also names the organization pnpm pipeline --report records a run under.",
+          "type": "string"
+        }
+      }
     },
     "unsafePerm": {
       "description": "Set to true to enable UID/GID switching when running package scripts. If set explicitly to false, then installing as a non-root user will fail.",
@@ -883,8 +1373,54 @@
             "description": "A positive integer limiting how many instances of this named task may run across workspace projects at once. This limit is separate from workspaceConcurrency.",
             "type": "integer",
             "minimum": 1
+          },
+          "concurrencyGroup": {
+            "description": "Assigns this task to a named concurrency group whose machine-wide limit is configured under concurrencyGroups. Added in pnpm v12.5.0.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Waiting tasks take available slots in order of descending priority, with higher values running first. Ties are broken by arrival order. Added in pnpm v12.6.0.",
+            "type": "integer",
+            "default": 0
+          },
+          "outputs": {
+            "description": "Globs, relative to the project directory, naming the files the task produces. Their presence makes the task cacheable by `pnpm pipeline`; declaring `outputs: []` states the task produces no files. Read by pnpm pipeline only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inputs": {
+            "description": "Globs narrowing what goes into the task's cache key. Without it, every tracked file of the project counts. An entry prefixed with `+` adds to that default instead of replacing it. Read by pnpm pipeline only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "env": {
+            "description": "Environment variable names whose values take part in the task's cache key. The values are hashed, never stored. Read by pnpm pipeline only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cache": {
+            "description": "Set to false to opt a task with declared outputs back out of the `pnpm pipeline` cache. Read by pnpm pipeline only.",
+            "type": "boolean"
+          },
+          "cargoTargetDir": {
+            "description": "Points Cargo's target and build directories at this path so a Cargo task keeps its local build state between runs and between git worktrees. The directory must be relative to the project and ignored by git. Read by pnpm pipeline only.",
+            "type": "string"
           }
         }
+      }
+    },
+    "concurrencyGroups": {
+      "$comment": "https://pnpm.io/workspace-task-orchestration#concurrencygroups",
+      "description": "Machine-wide concurrency limits for named groups of tasks (assigned via `tasks.<name>.concurrencyGroup`). At most the given number of tasks in a group run at once across pnpm processes sharing the same stateDir, including pnpm pipeline. A missing or zero group limit does not restrict execution. Added in pnpm v12.5.0.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
       }
     },
     "pipelines": {
@@ -902,9 +1438,43 @@
       "type": "string",
       "default": "origin/main"
     },
+    "cargo": {
+      "$comment": "https://pnpm.io/cargo",
+      "description": "Cargo (Rust) dependencies support: when enabled, `pnpm install` resolves and installs the workspace's Cargo dependencies next to the npm packages. Multi-ecosystem support is experimental. Added in: v12.4.0 (pnpm v12 only).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether pnpm install resolves and installs the workspace's Cargo dependencies.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "failIfNoMatch": {
       "type": "boolean",
       "description": "If true, pnpm will fail if no packages match the filter",
+      "default": false
+    },
+    "changedFilesIgnorePattern": {
+      "description": "Glob patterns of changed files to ignore when filtering for the projects changed since a commit or branch.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "testPattern": {
+      "description": "Glob patterns of test files. When the changed files of a project all match them, the \"changed since\" filter leaves out the projects that depend on it.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "legacyDirFiltering": {
+      "description": "When true, `{<dir>}` filter selectors use the legacy behavior: the selector names a directory and matches every project in the subtree below it. By default `{<dir>}` is matched as a glob pattern, so `{packages/*}` selects the projects one level below packages/ and a `**` reaches deeper. Only applies to user-written selectors; the workspace-root selectors pnpm generates are always matched as globs.",
+      "type": "boolean",
       "default": false
     },
     "forceLegacyDeploy": {
@@ -920,8 +1490,13 @@
         }
       ]
     },
+    "saveTypes": {
+      "description": "When set to true, pnpm add saves available @types/* packages in devDependencies alongside registry dependencies. Packages that declare bundled TypeScript types are skipped. Added in pnpm v12.6.0.",
+      "type": "boolean",
+      "default": false
+    },
     "tag": {
-      "description": "If you pnpm add a package and you don't provide a specific version, then it will install the package at the version registered under the tag from this setting.",
+      "description": "If you pnpm add a package and you don't provide a specific version, then it will install the package at the version registered under the tag from this setting. Since pnpm v12.23.0, pnpm publish also reads it from pnpm-workspace.yaml, the global config.yaml, or PNPM_CONFIG_TAG when --tag is not passed.",
       "type": "string"
     },
     "globalDir": {
@@ -974,6 +1549,23 @@
       "description": "Explicitly tells pnpm whether the current environment is a Continuous Integration system, overriding pnpm's automatic CI detection. Added in pnpm v10.12.1.",
       "type": "boolean"
     },
+    "macosBackup": {
+      "description": "On macOS, exclude newly created pnpm directories from Time Machine backups by marking them with the com.apple.metadata:com_apple_backup_excludeItem extended attribute. Read from the global configuration file or the PNPM_CONFIG_MACOS_BACKUP_* environment variables; ignored in project pnpm-workspace.yaml files. Added in pnpm v12.6.0.",
+      "type": "object",
+      "properties": {
+        "excludeModulesDir": {
+          "description": "When true on macOS, newly created node_modules, virtual-store, and similar directories are marked so Time Machine skips them.",
+          "type": "boolean",
+          "default": false
+        },
+        "excludeStoreDir": {
+          "description": "When true on macOS, newly created package-store directories are marked so Time Machine skips them.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "preferSymlinkedExecutables": {
       "description": "Create symlinks to executables in node_modules/.bin instead of command shims. This setting is ignored on Windows, where only command shims work.",
       "type": "boolean"
@@ -1003,6 +1595,11 @@
       "description": "When deploying a package or installing a local package, all files of the package are copied.",
       "type": "boolean"
     },
+    "autoDedupe": {
+      "description": "When set to true, pnpm install and pnpm add deduplicate compatible dependency versions during installation. If a dependency appears at multiple versions and one version satisfies every range in the workspace, pnpm picks that version for all of them. Frozen installs (--frozen-lockfile) leave the lockfile unchanged; deduplication only runs when the lockfile is being written. Added in pnpm v12.6.0.",
+      "type": "boolean",
+      "default": false
+    },
     "dedupeDirectDeps": {
       "description": "When set to true, dependencies that are already symlinked to the root node_modules directory of the workspace will not be symlinked to subproject node_modules directories.",
       "type": "boolean"
@@ -1024,8 +1621,18 @@
       "type": "boolean"
     },
     "publishBranch": {
-      "description": "The primary branch of the repository which is used for publishing the latest changes.",
+      "description": "The primary branch of the repository which is used for publishing the latest changes. Since pnpm v12.23.0, an empty value allows both master and main.",
       "type": "string"
+    },
+    "publishWaitTimeout": {
+      "description": "After uploading a package, wait up to this many milliseconds for the published version and its tarball to become available from the registry. If they are not available in time, the command fails. 0 disables the check. When publishing recursively, pnpm confirms that a package is available before it publishes the packages that depend on it. Added in pnpm v12.7.0.",
+      "type": "number",
+      "default": 0
+    },
+    "access": {
+      "description": "Sets the default for pnpm publish --access. When set, it takes precedence over publishConfig.access. Configure it in pnpm-workspace.yaml or the global config.yaml, or with PNPM_CONFIG_ACCESS. Read from configuration since pnpm v12.23.0.",
+      "type": "string",
+      "enum": ["public", "restricted"]
     },
     "versioning": {
       "description": "Versioning settings for pnpm's native workspace release management, used by `pnpm change` and recursive `pnpm version`.",
@@ -1047,6 +1654,11 @@
           "items": {
             "type": "string"
           }
+        },
+        "includePrivatePackages": {
+          "description": "When false, pnpm change leaves private packages out of the packages it offers, and naming one on the command line fails. A private package can still be bumped as a dependent. Added in pnpm v12.23.0.",
+          "type": "boolean",
+          "default": true
         },
         "maxBump": {
           "description": "Caps the bump that a release from the current checkout may apply, after dependent propagation and fixed-group resolution.",
@@ -1134,16 +1746,21 @@
       "type": "boolean"
     },
     "minimumReleaseAge": {
-      "description": "minimumReleaseAge defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to all dependencies, including transitive ones.",
+      "description": "minimumReleaseAge defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to all dependencies, including transitive ones. The age is counted back from referenceTime when that setting is set.",
       "type": "number"
     },
     "minimumReleaseAgeExclude": {
-      "description": "If you set `minimumReleaseAge` but need certain dependencies to always install the newest version immediately, you can list them under `minimumReleaseAgeExclude`. The exclusion works by `package name` and applies to all versions of that package.",
+      "description": "If you set `minimumReleaseAge` but need certain dependencies to always install the newest version immediately, you can list them under `minimumReleaseAgeExclude`. A bare name or name pattern (@myorg/*) applies to all versions of the package. Versioned entries (name@1.2.3, or a disjunction name@4.47.0 || 5.102.1) exempt specific versions, and since pnpm v12.26.0 a scoped name pattern with an exact version (@myorg/tool-*@1.2.3) exempts matching packages only at that version.",
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string"
       }
+    },
+    "referenceTime": {
+      "description": "The reference time, as an RFC 3339 timestamp, used to evaluate time-dependent settings. minimumReleaseAge and trustPolicyIgnoreAfter count back from this time during resolution and lockfile verification. When unset, pnpm uses the current time. Set it in pnpm-workspace.yaml or with PNPM_CONFIG_REFERENCE_TIME; the global config.yaml does not apply it. A value that is not a timestamp, or is more than 10 minutes in the future, fails the command. Added in pnpm v12.23.0.",
+      "type": "string",
+      "format": "date-time"
     },
     "minimumReleaseAgeStrict": {
       "description": "Controls how pnpm behaves when no version of a dependency satisfies the minimumReleaseAge constraint within the requested range.\nhttps://pnpm.io/settings#minimumreleaseagestrict",
@@ -1167,7 +1784,7 @@
       ]
     },
     "trustPolicyExclude": {
-      "description": "You can now list one or more specific packages or versions that pnpm should allow to install, even if those packages don't satisfy the trust policy requirement.",
+      "description": "You can now list one or more specific packages or versions that pnpm should allow to install, even if those packages don't satisfy the trust policy requirement. Versioned name patterns follow the same rules as minimumReleaseAgeExclude; since pnpm v12.26.0 a scoped name pattern with an exact version (@myorg/tool-*@1.2.3) exempts matching packages only at that version.",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -1187,7 +1804,7 @@
       "type": "boolean"
     },
     "trustPolicyIgnoreAfter": {
-      "description": "Allows ignoring the trust policy check for packages published more than the specified number of minutes ago. This is useful when enabling strict trust policies, as it allows older versions of packages (which may lack a process for publishing with signatures or provenance) to be installed without manual exclusion, assuming they are safe due to their age.",
+      "description": "Allows ignoring the trust policy check for packages published more than the specified number of minutes ago. This is useful when enabling strict trust policies, as it allows older versions of packages (which may lack a process for publishing with signatures or provenance) to be installed without manual exclusion, assuming they are safe due to their age. The age is counted back from referenceTime when that setting is set.",
       "type": "number"
     },
     "auditLevel": {
@@ -1233,10 +1850,15 @@
                 "description": "The bare-specifier prefix this registry answers to, as in `pnpm add work:^1.0.0`.",
                 "type": "string"
               },
-              "serverType": {
-                "description": "The software serving this registry: `npm` behaves like registry.npmjs.org, which serves a scoped package from the percent-encoded path as well as the unencoded one; `artifactory` repeats the scope in a scoped package's tarball filename.",
+              "ecosystem": {
+                "description": "The package ecosystem this registry serves. Set to `cargo` to declare a custom Cargo sparse index (since pnpm v12.5.0); only one Cargo index may be declared. Without a declaration, pnpm uses https://index.crates.io.",
                 "type": "string",
-                "enum": ["npm", "artifactory"]
+                "enum": ["cargo"]
+              },
+              "serverType": {
+                "description": "The software serving this registry: `npm` behaves like registry.npmjs.org, which serves a scoped package from the percent-encoded path as well as the unencoded one; `artifactory` repeats the scope in a scoped package's tarball filename; `pnpr` serves uncompressed tars with zstd or gzip content coding, and keeps tarball URLs out of pnpm-lock.yaml (since pnpm v12.15.0).",
+                "type": "string",
+                "enum": ["npm", "artifactory", "pnpr"]
               },
               "supportsTimeField": {
                 "description": "Whether this registry's abbreviated metadata carries the `time` field. registry.npmjs.org does not; Verdaccio and several proxies do.",
@@ -1263,6 +1885,11 @@
         "type": "string",
         "format": "uri"
       }
+    },
+    "pnprServer": {
+      "description": "URL of a pnpr server for install acceleration. When set, pnpm install offloads dependency resolution to the remote server: pnpm sends its workspace manifests and registry configuration, the server resolves the dependency graph and returns the lockfile, while tarballs are downloaded directly from their registries. If the server refuses a setting the install uses, or cannot return the lockfile format pnpm reads, pnpm prints a warning and resolves locally. May also be set with the --config.pnprServer=<url> command-line option or the PNPM_CONFIG_PNPR_SERVER environment variable.",
+      "type": "string",
+      "format": "uri"
     },
     "virtualStoreOnly": {
       "description": "When set to true, pnpm populates the virtual store without creating importer symlinks, hoisting, bin links, or running lifecycle scripts. This is useful for pre-populating a store (e.g., in Nix builds) without creating unnecessary project-level artifacts. pnpm fetch uses this mode internally.",
@@ -1309,6 +1936,58 @@
           "enum": ["none", "workspaces", "dependencies"]
         }
       ]
+    },
+    "permissions": {
+      "description": "What each dependency may do, keyed by package. The keys have the same forms as the keys of allowBuilds. false records a denial, so the package is not offered for approval again. pnpm approve writes these entries. Added in pnpm v12.11.0.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "description": "The package may run its build scripts. Outranks the package's allowBuilds entry.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "skills": {
+            "description": "pnpm may link the agent skills the package ships into the project's agent skill directories. true links every skill the package ships, false links none, and a list of skill names links exactly those. A skill outside the list is not offered for approval again. The list form was added in pnpm v12.18.0.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "skills": {
+      "description": "Agent skills that approved dependencies ship. Added in pnpm v12.11.0.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dirs": {
+          "description": "The directories, relative to the workspace root, that pnpm links approved agent skills into. When set, it replaces the detected directories, and pnpm creates the ones that are missing. An empty list turns agent skills off.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     }
   },
   "additionalProperties": false
