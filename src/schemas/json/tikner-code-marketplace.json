@@ -1,0 +1,256 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/tikner-code-marketplace.json",
+  "title": "Tikner Code plugin marketplace",
+  "description": "Marketplace manifest (.tikner-plugin/marketplace.json) listing Tikner Code plugins, installed with `tikner plugin install <owner>/<repo> <plugin>`",
+  "type": "object",
+  "definitions": {
+    "person": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name of the person or organization",
+          "type": "string",
+          "minLength": 1
+        },
+        "email": {
+          "description": "Contact email",
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "description": "Website",
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": ["name"]
+    },
+    "pathOrPaths": {
+      "description": "A path relative to the plugin's directory, or a list of them",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "pinning": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "description": "Branch or tag to install from",
+          "type": "string",
+          "minLength": 1
+        },
+        "sha": {
+          "description": "Commit to install from; wins over ref",
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        }
+      }
+    },
+    "githubSource": {
+      "description": "A plugin in another GitHub repository",
+      "type": "object",
+      "allOf": [{ "$ref": "#/definitions/pinning" }],
+      "properties": {
+        "source": { "const": "github" },
+        "repo": {
+          "description": "The repository, as owner/repo",
+          "type": "string",
+          "pattern": "^[\\w.-]+/[\\w.-]+$"
+        },
+        "path": {
+          "description": "The plugin's directory in the repository (default: its root)",
+          "type": "string"
+        }
+      },
+      "required": ["source", "repo"]
+    },
+    "urlSource": {
+      "description": "A plugin in a git repository given by its URL",
+      "type": "object",
+      "allOf": [{ "$ref": "#/definitions/pinning" }],
+      "properties": {
+        "source": { "const": "url" },
+        "url": {
+          "description": "The repository's URL",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["source", "url"]
+    },
+    "gitSubdirSource": {
+      "description": "A plugin in a directory of a git repository",
+      "type": "object",
+      "allOf": [{ "$ref": "#/definitions/pinning" }],
+      "properties": {
+        "source": { "const": "git-subdir" },
+        "url": {
+          "description": "The repository's URL",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "description": "The plugin's directory in the repository",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["source", "url", "path"]
+    },
+    "pluginSource": {
+      "description": "Where the plugin is: a path in this repository (relative to metadata.pluginRoot), or another repository",
+      "oneOf": [
+        {
+          "description": "A path in this marketplace's repository",
+          "type": "string",
+          "minLength": 1
+        },
+        { "$ref": "#/definitions/githubSource" },
+        { "$ref": "#/definitions/urlSource" },
+        { "$ref": "#/definitions/gitSubdirSource" },
+        {
+          "description": "Another kind of source, which Tikner does not install",
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "not": { "enum": ["github", "url", "git-subdir"] }
+            }
+          },
+          "required": ["source"]
+        }
+      ]
+    },
+    "plugin": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The plugin's name, given to `tikner plugin install`; its commands are /<name>:<command>",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "source": { "$ref": "#/definitions/pluginSource" },
+        "description": {
+          "description": "What the plugin does",
+          "type": "string"
+        },
+        "version": {
+          "description": "The plugin's version",
+          "type": "string"
+        },
+        "author": { "$ref": "#/definitions/person" },
+        "homepage": {
+          "description": "The plugin's homepage",
+          "type": "string",
+          "format": "uri"
+        },
+        "repository": {
+          "description": "The plugin's source code",
+          "type": "string",
+          "format": "uri"
+        },
+        "license": {
+          "description": "SPDX license identifier",
+          "type": "string"
+        },
+        "category": {
+          "description": "The plugin's category, e.g. development or productivity",
+          "type": "string"
+        },
+        "keywords": {
+          "description": "Words to find the plugin",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "tags": {
+          "description": "Tags to find the plugin",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "strict": {
+          "description": "false: this entry describes the plugin, which then needs no plugin.json of its own",
+          "type": "boolean",
+          "default": true
+        },
+        "skills": {
+          "$ref": "#/definitions/pathOrPaths",
+          "description": "Skill directories (each with a SKILL.md), installed in .tikner/skills/"
+        },
+        "commands": {
+          "$ref": "#/definitions/pathOrPaths",
+          "description": "Command files (Markdown), sent with /<plugin>:<name>"
+        },
+        "agents": {
+          "$ref": "#/definitions/pathOrPaths",
+          "description": "Agent files (Markdown), named <plugin>:<name>"
+        },
+        "mcpServers": {
+          "description": "MCP servers: a path to a .mcp.json file, or the servers themselves",
+          "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object" }]
+        },
+        "hooks": {
+          "description": "Hooks. Tikner does not run them: they are left out at install"
+        }
+      },
+      "required": ["name", "source"]
+    }
+  },
+  "properties": {
+    "$schema": {
+      "description": "JSON Schema reference for editor autocomplete and validation",
+      "type": "string"
+    },
+    "name": {
+      "description": "The marketplace's name",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "version": {
+      "description": "The marketplace's version",
+      "type": "string"
+    },
+    "description": {
+      "description": "What the marketplace offers",
+      "type": "string"
+    },
+    "owner": {
+      "$ref": "#/definitions/person",
+      "description": "Who maintains the marketplace"
+    },
+    "metadata": {
+      "description": "The marketplace's details",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the marketplace offers",
+          "type": "string"
+        },
+        "version": {
+          "description": "The marketplace's version",
+          "type": "string"
+        },
+        "pluginRoot": {
+          "description": "The directory the plugins' path sources are relative to",
+          "type": "string"
+        }
+      }
+    },
+    "plugins": {
+      "description": "The plugins of the marketplace",
+      "type": "array",
+      "items": { "$ref": "#/definitions/plugin" }
+    }
+  },
+  "required": ["name", "owner", "plugins"]
+}
