@@ -1,0 +1,390 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/ai-policy.json",
+  "title": "AI contribution policy",
+  "description": "Machine-readable AI contribution policy for a software repository, usually at .github/ai-policy.yml. Two formats share this filename and this schema accepts both: the declared format (version: 1, enforced by the declared GitHub Action and CLI, npm: declared-ai) and the ai-policy-kit format (version: \"0.1\").",
+  "type": "object",
+  "anyOf": [
+    {
+      "$ref": "#/definitions/declared"
+    },
+    {
+      "$ref": "#/definitions/aiPolicyKit"
+    }
+  ],
+  "definitions": {
+    "declaredDisclosureLevel": {
+      "type": "string",
+      "description": "A disclosure level, aligned with the W3C AI Content Disclosure levels used by the ai-disclosure convention (SPDX-AI-Disclosure).",
+      "enum": ["none", "ai-assisted", "ai-generated", "autonomous"]
+    },
+    "declaredStringList": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "aiPolicyKitPosture": {
+      "type": "string",
+      "enum": ["forbidden", "restricted", "permissive"]
+    },
+    "declared": {
+      "title": "declared AI contribution policy",
+      "description": "AI contribution policy as code, read by the declared GitHub Action and CLI (npm: declared-ai). One config drives the project's AI_POLICY.md, the AI-disclosure section of the PR template, and a check that runs on every pull request.\nhttps://github.com/portolanbe/declared",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "description": "Config format version. The declared tool understands version 1.",
+          "type": "integer",
+          "enum": [1],
+          "default": 1
+        },
+        "preset": {
+          "description": "Named baseline the rest of the file overrides. open: AI welcome, disclosure requested and labelled but never blocks a PR. disclose: AI welcome with disclosure, naming the tool and confirming human review. strict: disclosure with tool, scope and commit trailers, no AI media, small first PRs. human-only: no AI-generated contributions.",
+          "type": "string",
+          "enum": ["open", "disclose", "strict", "human-only"],
+          "default": "disclose"
+        },
+        "project": {
+          "description": "Project name used in the generated AI_POLICY.md and PR comments.",
+          "type": "string"
+        },
+        "policy-url": {
+          "description": "Path or URL of the plain-language policy document that PR comments link to.",
+          "type": "string",
+          "default": "AI_POLICY.md"
+        },
+        "allowed-levels": {
+          "description": "Disclosure levels this project accepts in pull requests. Must list at least one level.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/declaredDisclosureLevel"
+          },
+          "minItems": 1,
+          "default": ["none", "ai-assisted", "ai-generated"]
+        },
+        "require": {
+          "description": "Which parts of the declaration are required on a pull request.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "disclosure": {
+              "description": "The PR description declares a disclosure level (AI-Disclosure: ...).",
+              "type": "boolean",
+              "default": true
+            },
+            "tool": {
+              "description": "AI-assisted PRs name the tool, e.g. \"Assisted-by: Tool:model\".",
+              "type": "boolean",
+              "default": true
+            },
+            "scope": {
+              "description": "AI-assisted PRs say what the AI did, e.g. \"AI-Scope: ...\".",
+              "type": "boolean",
+              "default": false
+            },
+            "attestation": {
+              "description": "The contributor confirms a human reviewed the changes and understands them.",
+              "type": "boolean",
+              "default": true
+            },
+            "commit-trailers": {
+              "description": "Each AI-assisted commit carries an Assisted-by trailer.",
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "consistency": {
+          "description": "Compare the PR's declaration with AI trailers found in its commits and flag mismatches.",
+          "type": "boolean",
+          "default": true
+        },
+        "media": {
+          "description": "Rules for pull requests that add images, audio or video.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "forbid-ai-generated": {
+              "description": "PRs adding media files must confirm the media is not AI-generated.",
+              "type": "boolean",
+              "default": false
+            },
+            "extensions": {
+              "$ref": "#/definitions/declaredStringList",
+              "description": "File extensions (without the dot) treated as media files."
+            }
+          }
+        },
+        "first-time-contributors": {
+          "description": "Extra rules for a contributor's first pull request to the repository.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max-changed-lines": {
+              "description": "Size cap for AI-assisted first PRs, in changed lines. 0 means no limit.",
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        },
+        "exempt": {
+          "description": "Pull requests the policy does not apply to.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "authors": {
+              "$ref": "#/definitions/declaredStringList",
+              "description": "PR authors exempt from the policy, e.g. bots.",
+              "default": [
+                "dependabot[bot]",
+                "renovate[bot]",
+                "github-actions[bot]"
+              ]
+            },
+            "associations": {
+              "$ref": "#/definitions/declaredStringList",
+              "description": "GitHub author associations exempt from the policy, e.g. OWNER, MEMBER, COLLABORATOR."
+            },
+            "labels": {
+              "$ref": "#/definitions/declaredStringList",
+              "description": "PR labels that skip the policy check.",
+              "default": ["skip-ai-policy"]
+            }
+          }
+        },
+        "drafts": {
+          "description": "How to treat draft pull requests: warn (comment only), enforce (same as ready PRs), or skip.",
+          "type": "string",
+          "enum": ["warn", "enforce", "skip"],
+          "default": "warn"
+        },
+        "enforcement": {
+          "description": "fail: a failing check blocks the PR. warn: comment and labels only.",
+          "type": "string",
+          "enum": ["fail", "warn"],
+          "default": "fail"
+        },
+        "comment": {
+          "description": "Keep one updated status comment on each checked pull request.",
+          "type": "boolean",
+          "default": true
+        },
+        "labels": {
+          "description": "Labels applied per disclosure outcome. An empty string applies no label.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "none": {
+              "description": "Label for PRs declared with no AI use.",
+              "type": "string",
+              "default": ""
+            },
+            "ai-assisted": {
+              "description": "Label for PRs declared ai-assisted.",
+              "type": "string",
+              "default": "ai-assisted"
+            },
+            "ai-generated": {
+              "description": "Label for PRs declared ai-generated.",
+              "type": "string",
+              "default": "ai-generated"
+            },
+            "autonomous": {
+              "description": "Label for PRs declared autonomous.",
+              "type": "string",
+              "default": "ai-autonomous"
+            },
+            "missing": {
+              "description": "Label for PRs with no or incomplete disclosure.",
+              "type": "string",
+              "default": "needs-ai-disclosure"
+            }
+          }
+        },
+        "extra-signatures": {
+          "description": "Additional case-insensitive regular expressions treated as AI trailers when checking commits for consistency.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notes": {
+          "description": "Free-text notes appended to the generated AI_POLICY.md.",
+          "type": "string"
+        }
+      }
+    },
+    "aiPolicyKit": {
+      "title": "ai-policy-kit AI contribution policy",
+      "description": "AI contribution policy in the ai-policy-kit v0.1 format.\nhttps://github.com/thanhtrieunguyen/ai-policy-kit",
+      "type": "object",
+      "required": [
+        "version",
+        "level",
+        "categories",
+        "disclosure",
+        "accountability",
+        "bots"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^0\\.1(\\.[0-9]+)?$",
+          "description": "Schema specification version. For v0.1, must be '0.1' or '0.1.x'."
+        },
+        "level": {
+          "$ref": "#/definitions/aiPolicyKitPosture",
+          "description": "Overall repository policy posture towards AI-generated or AI-assisted contributions."
+        },
+        "policy_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Canonical URL pointing to the human-readable policy documentation."
+        },
+        "policy_path": {
+          "type": "string",
+          "description": "Repository-relative file path to the human-readable policy document (e.g. 'docs/ai-policy.md')."
+        },
+        "categories": {
+          "type": "object",
+          "description": "Granular contribution category permissions.",
+          "required": ["code"],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Rules for source code generated or assisted by AI models."
+            },
+            "docs": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Rules for documentation, spell-checking, translations, and comments."
+            },
+            "tests": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Rules for automated test cases and test suites."
+            },
+            "reviews": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Rules for peer review feedback generated by AI tools."
+            },
+            "issues": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Rules for issue descriptions, bug reports, or automated issue filing."
+            }
+          }
+        },
+        "disclosure": {
+          "type": "object",
+          "description": "Requirements for disclosing the use of generative AI tools in contributions.",
+          "required": ["required"],
+          "additionalProperties": false,
+          "properties": {
+            "required": {
+              "type": "boolean",
+              "description": "Whether contributors are mandated to explicitly disclose AI tool usage."
+            },
+            "methods": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "commit_trailer",
+                  "pr_checklist",
+                  "pr_description",
+                  "issue_template"
+                ]
+              },
+              "uniqueItems": true,
+              "description": "Allowed or mandated disclosure channels."
+            },
+            "commit_trailer": {
+              "type": "object",
+              "required": ["key"],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "default": "AI-Assisted",
+                  "description": "Git commit trailer key name (e.g. 'AI-Assisted')."
+                },
+                "required": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Whether this commit trailer must be present on commits containing AI contributions."
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Regular expression pattern the trailer value must satisfy."
+                }
+              }
+            },
+            "tool_name_required": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether the specific tool or model name (e.g. Copilot, Claude, ChatGPT) must be stated."
+            },
+            "prompt_disclosure": {
+              "type": "string",
+              "enum": ["forbidden", "optional", "required"],
+              "default": "optional",
+              "description": "Expectation for publishing prompts used during artifact generation."
+            }
+          }
+        },
+        "accountability": {
+          "type": "object",
+          "description": "Requirements regarding human contributor comprehension and legal/technical responsibility.",
+          "required": ["author_takes_responsibility"],
+          "additionalProperties": false,
+          "properties": {
+            "author_understands_code": {
+              "type": "boolean",
+              "description": "Whether the contributor must attest to fully understanding all submitted code."
+            },
+            "author_takes_responsibility": {
+              "type": "boolean",
+              "description": "Whether the contributor assumes full technical and legal liability for the contribution."
+            },
+            "dco_signoff": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether a Developer Certificate of Origin (Signed-off-by trailer) is required."
+            }
+          }
+        },
+        "bots": {
+          "type": "object",
+          "description": "Governance policies for automated bots, autonomous PRs, and AI scrapers.",
+          "required": ["automated_prs"],
+          "additionalProperties": false,
+          "properties": {
+            "automated_prs": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Policy on autonomous or bot-initiated pull requests without maintainer sponsorship."
+            },
+            "automated_reviews": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Policy on unsolicited automated AI review comments on pull requests."
+            },
+            "automated_issues": {
+              "$ref": "#/definitions/aiPolicyKitPosture",
+              "description": "Policy on automated AI-filed bug reports and issues."
+            },
+            "bot_allowlist": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true,
+              "description": "Authorized bot usernames exempt from automated bot restrictions (e.g. dependabot[bot])."
+            }
+          }
+        }
+      }
+    }
+  }
+}
