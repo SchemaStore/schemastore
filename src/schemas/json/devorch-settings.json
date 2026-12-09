@@ -1,0 +1,390 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/devorch-settings.json",
+  "title": "DevOrch settings",
+  "description": "~/.devorch/settings.json (user), <repo>/.devorch/settings.json (project, committed) and <repo>/.devorch/settings.local.json (this machine, gitignored). Precedence: defaults < user < project < local < plugin options < DEVORCH_* env < CLI flags. Never put secrets here; tokens stay in ~/.devorch/token.json. Published from the DevOrch CLI (devorch config schema).",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "apiBase": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://[^@/?#]+(/[^?#]*)?$",
+      "description": "The DevOrch API base URL every command, the MCP server and run watches use. Env: DEVORCH_API_BASE. Flag: --base-url.",
+      "default": "https://api.devorchestrator.com"
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["oauth", "token", "password"],
+          "description": "Preferred sign-in method for `devorch login`. Env: DEVORCH_AUTH_METHOD."
+        }
+      },
+      "additionalProperties": false
+    },
+    "actor": {
+      "type": "string",
+      "enum": ["ai"],
+      "description": "Declares this CLI's API calls an agent's (X-DevOrch-Actor: ai). Set by whatever launches an agent; a person's own terminal leaves it unset. Env: DEVORCH_ACTOR. Flag: --actor."
+    },
+    "wake": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "push", "poll"],
+          "description": "Who wakes an interactive run between steps: auto (companion when healthy, else polling), push (companion only), poll. Env: DEVORCH_WAKE_MODE.",
+          "default": "auto"
+        },
+        "fallbackWakeupSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600,
+          "description": "Under poll, the safety-net wakeup the step skill sets while a worker runs. Env: DEVORCH_FALLBACK_WAKEUP_SECONDS.",
+          "default": 1800
+        }
+      },
+      "additionalProperties": false
+    },
+    "watch": {
+      "type": "object",
+      "properties": {
+        "longPollSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 25,
+          "description": "Seconds one run wait / run watch long-poll parks on the server. Env: DEVORCH_LONG_POLL_SECONDS. Flag: --seconds.",
+          "default": 25
+        },
+        "retry": {
+          "type": "object",
+          "properties": {
+            "initialSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "description": "First back-off delay after a failed watch request. Env: DEVORCH_WATCH_RETRY_INITIAL_SECONDS.",
+              "default": 1
+            },
+            "maxSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600,
+              "description": "Longest back-off delay between failed watch requests. Env: DEVORCH_WATCH_RETRY_MAX_SECONDS.",
+              "default": 30
+            }
+          },
+          "additionalProperties": false
+        },
+        "transport": {
+          "type": "string",
+          "enum": ["realtime", "longpoll"],
+          "description": "How `devorch work-item watch` (and so the companion mod) hears changes: realtime (the entity notification hub) or longpoll. `version --json` reports the transport in effect. Env: DEVORCH_WATCH_TRANSPORT. Flag: --transport.",
+          "default": "realtime"
+        },
+        "runRealtime": {
+          "type": "boolean",
+          "description": "Whether `devorch run watch` also hears changes through the entity notification hub when watch.transport is realtime (it re-reads the run's position on each push; the lines are the same). Off by default: run watch long-polls. Env: DEVORCH_WATCH_RUN_REALTIME.",
+          "default": false
+        },
+        "autoWatch": {
+          "type": "boolean",
+          "description": "Whether the companion mod watches a work item as soon as this session starts working on it (sdlc-drive, the step skill's watch of one of its runs, or a direct start_run, start_sdlc_for_issue or get_next_instruction call). The item stays watched, shown done, after its run finishes, and is dropped when it is archived or deleted or the session ends. Env: DEVORCH_WATCH_AUTO_WATCH.",
+          "default": true
+        },
+        "wakeOnAnswer": {
+          "type": "boolean",
+          "description": "Whether the companion mod wakes the session when a question on a watched work item is answered (it submits /devorch:step for the item's run, or --work-item when it has none). Off: the answer only shows a toast. Env: DEVORCH_WATCH_WAKE_ON_ANSWER.",
+          "default": true
+        },
+        "wakeOnRun": {
+          "type": "boolean",
+          "description": "Whether the companion mod wakes the session (it submits /devorch:step --work-item for the item) when a watched work item's current run reaches Done, Failed or Cancelled, the item is cancelled, or its run waits on a person at a gate. Off: those changes only show a toast. Answered questions follow watch.wakeOnAnswer. Env: DEVORCH_WATCH_WAKE_ON_RUN.",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "events": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the companion mod hears changes through one shared `devorch events` child per base URL (when the CLI advertises it) instead of one watch process per run or work item. A local DevOrch setting governs only this machine's tooling. Env: DEVORCH_EVENTS_ENABLED.",
+          "default": true
+        },
+        "dedupWindowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000,
+          "description": "Milliseconds `devorch events` collapses an identical entity change delivered through two hub groups (the org feed and a referential subscription) into one line. 0 turns de-dup off. Env: DEVORCH_EVENTS_DEDUP_WINDOW_MS. Flag: --dedup-window-ms.",
+          "default": 500
+        },
+        "firstConnectWindowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000,
+          "description": "Milliseconds `devorch events` keeps retrying its first hub connect before it exits 75. Unset (the default): it retries without limit on the watch.retry back-off, so a child started during an API outage connects when the API returns. 0: the original rule, 3 attempts and then exit 75. Env: DEVORCH_EVENTS_FIRST_CONNECT_WINDOW_MS."
+        }
+      },
+      "additionalProperties": false
+    },
+    "prompts": {
+      "type": "object",
+      "properties": {
+        "forward": {
+          "type": "boolean",
+          "description": "Whether the companion mod forwards the prompts a watched session waits on (permission requests, questions, plan approvals, MCP elicitations, other waiting notices) to the platform as session prompts, through `devorch prompt raise`. On by default, so a permission request's redacted tool input is sent to the platform for a session attached to a watched run or work item; set it to false to keep every prompt local. A local DevOrch setting governs only this machine's tooling. Env: DEVORCH_PROMPTS_FORWARD.",
+          "default": true
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["permission", "question", "plan", "elicitation", "notice"]
+          },
+          "description": "Which prompt kinds the companion mod forwards when prompts.forward is on: permission, question, plan, elicitation, notice. All five forward by default; a permission request carries its redacted tool input, so list only the other kinds to keep permission requests local. Env: DEVORCH_PROMPTS_KINDS.",
+          "default": ["permission", "question", "plan", "elicitation", "notice"]
+        },
+        "raiseTimeoutMs": {
+          "type": "integer",
+          "minimum": 250,
+          "maximum": 30000,
+          "description": "Milliseconds `devorch prompt raise` waits for the platform before it gives up (exit 69) and the prompt stays local only. Env: DEVORCH_PROMPTS_RAISE_TIMEOUT_MS.",
+          "default": 3000
+        }
+      },
+      "additionalProperties": false
+    },
+    "ui": {
+      "type": "object",
+      "properties": {
+        "statusLine": {
+          "type": "boolean",
+          "description": "Show the companion's run status line. Env: DEVORCH_UI_STATUS_LINE.",
+          "default": true
+        },
+        "notifications": {
+          "type": "boolean",
+          "description": "Show companion notifications for run events. Env: DEVORCH_UI_NOTIFICATIONS.",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "defaultWorkflow": {
+          "type": "string",
+          "description": "The workflow key a new run uses when none is named. Env: DEVORCH_DEFAULT_WORKFLOW."
+        },
+        "worker": {
+          "type": "object",
+          "properties": {
+            "worktree": {
+              "type": "string",
+              "enum": ["auto", "none", "always"],
+              "description": "Whether step workers run in a worktree: auto, none or always. Env: DEVORCH_WORKER_WORKTREE.",
+              "default": "auto"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "sdlc": {
+      "type": "object",
+      "properties": {
+        "localDocs": {
+          "type": "boolean",
+          "description": "Whether a DevOrch step worker on this machine also writes SDLC stage documents under sdlc/<slug>/. Off by default: the platform's step outputs are the source of truth. A local DevOrch setting governs only this machine's tooling and is never read by the server; product behavior for an org or user is a platform setting. Env: DEVORCH_SDLC_LOCAL_DOCS.",
+          "default": false
+        },
+        "root": {
+          "type": "string",
+          "description": "Where this machine keeps its local sdlc workspace (stage documents written under sdlc.localDocs, and landed work item attachments), one folder per work item slug: user (~/.devorch/sdlc, the default), project (<repo>/sdlc of the main checkout, also from inside a git worktree) or an absolute path (user and local files or env only; the project file may set only user or project). A relative path is rejected. `devorch workspace path` prints the resolved folder. A local DevOrch setting governs only this machine's tooling and is never read by the server. Env: DEVORCH_SDLC_ROOT.",
+          "default": "user"
+        }
+      },
+      "additionalProperties": false
+    },
+    "telemetry": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this machine may send DevOrch agent telemetry (per-step model and tool call metadata). false switches it off here; true or unset follows the server's Control-Telemetry-AgentTrace and never turns on what the server has off. A local DevOrch setting governs only this machine's tooling. Env: DEVORCH_TELEMETRY_ENABLED."
+        }
+      },
+      "additionalProperties": false
+    },
+    "integrations": {
+      "type": "object",
+      "properties": {
+        "issueTracker": {
+          "type": "string",
+          "description": "The default issue-tracking integration for sdlc-drive discovery. Env: DEVORCH_ISSUE_TRACKER."
+        }
+      },
+      "additionalProperties": false
+    },
+    "update": {
+      "type": "object",
+      "properties": {
+        "registry": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://[^@/?#]+(/[^?#]*)?$",
+          "description": "The npm registry `devorch update` downloads from (user and local files only; tarballs must be https on this host). Env: DEVORCH_UPDATE_REGISTRY. Files: user, local.",
+          "default": "https://registry.npmjs.org"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["latest", "next"],
+          "description": "The release channel `devorch update` follows: latest or next (user and local files only). Env: DEVORCH_UPDATE_CHANNEL. Files: user, local.",
+          "default": "latest"
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Check the registry for a newer devorch once a day, in the background, and print a one-line notice on an interactive terminal. Always off when CI is set. Env: DEVORCH_UPDATE_CHECK.",
+          "default": true
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "When the daily check finds a newer version, download, verify and switch to it in the background (user and local files only; never moves a pinned version). Env: DEVORCH_UPDATE_AUTO. Files: user, local.",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "trustedApiBases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https?://[^@/?#]+(/[^?#]*)?$"
+      },
+      "description": "API base URLs a project file may point at while DEVORCH_API_TOKEN is set (user and local files only). Files: user, local."
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Variables applied to the CLI and every process it starts. Non-clobbering; secret-looking and executable-choosing names are refused; the project block needs `devorch config approve` (`--yes` where there is no terminal)."
+    },
+    "hooks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["event", "command"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id (approval and the fired ledger key on it). Default <scope>:<index>."
+          },
+          "event": {
+            "type": "string",
+            "enum": ["run.terminal", "blocker.raised", "step.applied"]
+          },
+          "match": {
+            "type": "object",
+            "description": "Optional filter on the event's fields."
+          },
+          "command": {
+            "type": "string",
+            "description": "Run through the platform shell. ${runId} ${event} ${blockerRef} ${stage} ${step} ${runStatus} ${baseUrl} are substituted."
+          },
+          "async": {
+            "type": "boolean",
+            "default": true
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "default": 30
+          },
+          "shell": {
+            "type": "string",
+            "description": "Override the shell (pwsh, bash)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Local hooks `devorch run watch` runs on this machine for platform events. Concatenated across files; project-file commands need approval."
+    },
+    "lifecyclePolicy": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Optional pin: the org ExternalId this policy belongs to."
+        },
+        "startOnCreate": {
+          "type": "boolean"
+        },
+        "requireLadders": {
+          "type": "boolean",
+          "description": "Whether agents in the org must write item ladders (server default true; omit to leave it unmanaged)."
+        },
+        "defaultWorkflowKey": {
+          "type": "string",
+          "description": "Reserved; not applied yet."
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event", "action"],
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target": {
+                "oneOf": [
+                  {
+                    "const": "*"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["provider"],
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              },
+              "ordinal": {
+                "type": "integer",
+                "description": "Run order on the server; default: the entry's position in this array. `devorch policy pull` writes it only where the live order differs."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "The org's lifecycle policy as code, for `devorch policy diff|apply|pull`. Project file only; reading it never changes the server. Files: project."
+    }
+  },
+  "additionalProperties": false
+}
