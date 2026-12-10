@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://www.schemastore.org/dep-sync.json",
   "title": "dep_sync workspace manifest",
-  "description": "Configures repository discovery, cloning, optional Pub workspace generation, and package exclusions. Save as .dep-sync/manifest.yaml at the shared workspace root.",
+  "description": "Configures repository discovery, native Pub workspaces, package exclusions, and changelog generation. Save as .dep-sync/manifest.yaml at the shared workspace root.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -32,7 +32,7 @@
         "use_resolution_workspace": {
           "type": "boolean",
           "default": false,
-          "description": "When true, pull prepares a root Pub workspace for the selected app, managed Git packages, local path dependencies, and explicit nested workspace members. Requires each member's Dart SDK lower bound to be at least 3.6.0. Creates resolution overrides when needed, preserves compatible user configuration, and rejects conflicts without rewriting SDK constraints. Does not run pub get or Melos. Defaults to false; disabling it leaves existing generated files in place."
+          "description": "When true, pull prepares a root Pub workspace for the selected app, managed Git packages, local path dependencies, and explicit nested workspace members. Requires each member's Dart SDK lower bound to be at least 3.6.0. Creates resolution overrides when needed, preserves compatible user configuration, and rejects conflicts without rewriting SDK constraints. Pull resolves dependencies after preparation unless --skip-pub-get is supplied; Melos is not required. Defaults to false; disabling it leaves existing generated files in place."
         }
       }
     },
@@ -44,6 +44,117 @@
         "type": "string",
         "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
         "description": "Exact dependency name from the consuming app's pubspec.yaml."
+      }
+    },
+    "changelogs": {
+      "type": "object",
+      "description": "Names and package groups used by dep-sync generate changelogs. Omitted packages use their pubspec names.",
+      "additionalProperties": false,
+      "properties": {
+        "repo-names": {
+          "type": "object",
+          "description": "Maps exact pubspec package names or group keys to human-readable changelog section titles. Group-key mappings override group names.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "groups": {
+          "type": "array",
+          "description": "Combines listed package changes into one section, deduplicating shared repository commits. Each package may belong to only one group.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "key", "includes"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Unique group key, optionally mapped to another title in repo-names."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Default human-readable section title for this package group."
+              },
+              "includes": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Exact package names declared in the standalone pubspec, combined into this section."
+              }
+            }
+          }
+        },
+        "ignore": {
+          "type": "object",
+          "description": "Omit changelog entries by commit type or changed file path. These filters apply to both standalone and package sections.",
+          "additionalProperties": false,
+          "properties": {
+            "commits": {
+              "type": "array",
+              "default": [],
+              "description": "Omit commits whose Conventional Commit type matches one of these case-insensitive patterns. test matches test: and test(scope):; chore* matches chore and chore-prefixed types. * matches zero or more characters. Unprefixed commits remain included. Applies to standalone and package logs.",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9_*-]+$"
+              },
+              "examples": [["test", "chore*"]]
+            },
+            "files": {
+              "type": "array",
+              "default": [],
+              "description": "Exclude changed files using case-sensitive Git glob patterns relative to each package (or standalone) root. A commit appears only if it changes a non-ignored file in that package. * matches within a path component; ** matches nested directories. Defaults to no exclusions.",
+              "items": {
+                "$ref": "#/definitions/relativePath"
+              },
+              "examples": [
+                [".flutter-plugins-dependencies", ".fvm/**", "**/*.g.dart"]
+              ]
+            }
+          }
+        },
+        "prefixes": {
+          "type": "object",
+          "description": "Maps lowercase commit types to section titles. Merged with feat: Features, refactor: Refactor, fix: Bug Fixed. Types sharing a title share a section. Matching is case-insensitive and accepts scopes, !, and whitespace before the colon. Unknown types remain under Other Changes.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\r\n]+$"
+          },
+          "examples": [
+            {
+              "add": "Features",
+              "fix": "Bug Fixes",
+              "update": "Updates"
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "description": "Display exact Git tag arguments as release headings. Commit hashes and other revisions retain short hash headings. These options do not change Git ref resolution.",
+          "additionalProperties": false,
+          "properties": {
+            "trim-prefix": {
+              "type": "array",
+              "default": [],
+              "description": "Ordered leading tag prefixes to remove from display. First matching pattern wins. * matches within one slash-separated component; patterns must end in /. ** is unsupported. Nonmatching tags retain their full names.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "examples": [["store/*/"]]
+            }
+          }
+        }
       }
     }
   },
