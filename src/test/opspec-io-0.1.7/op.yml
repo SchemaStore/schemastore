@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=../../schemas/json/opspec-io-0.1.7.json
+name: build
+description: Builds and tests the project
+opspec: 0.1.7
+version: 1.2.0
+inputs:
+  srcDir:
+    dir:
+      description: Source directory
+      default: .
+  dockerSocket:
+    socket:
+      description: Socket of the docker daemon
+  verbose:
+    boolean:
+      default: false
+  retries:
+    number:
+      default: 3
+      constraints:
+        minimum: 0
+        format: integer
+  tags:
+    array:
+      default: [latest]
+      constraints:
+        items:
+          type: string
+        uniqueItems: true
+  config:
+    object:
+      default: {}
+      constraints:
+        additionalProperties: true
+        properties:
+          region:
+            type: string
+            description: Deployment region
+        required: [region]
+  version:
+    string:
+      default: 1.0.0
+      constraints:
+        format: semver
+outputs:
+  report:
+    file:
+      description: Test report
+run:
+  serial:
+    - container:
+        image:
+          ref: golang:1.22
+          pullCreds:
+            username: $(registryUser)
+            password: $(registryPassword)
+        cmd: [go, test, ./...]
+        dirs:
+          /src: $(srcDir)
+        envVars:
+          VERBOSE: $(verbose)
+        name: tester
+        ports:
+          8080: 8080
+          '9000-9001tcp': '9000-9001'
+        workDir: /src
+    - parallel:
+        - op:
+            ref: github.com/opspec-pkgs/docker.image.build#1.0.0
+            inputs:
+              dockerSocket:
+              tags: $(tags)
+        - if:
+            - exists: $(report)
+          op:
+            ref: ./lint
+    - serialLoop:
+        range: $(tags)
+        vars:
+          value: tag
+        run:
+          op:
+            ref: ./push
