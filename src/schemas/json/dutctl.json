@@ -1,0 +1,888 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/dutctl.json",
+  "title": "dutctl agent configuration",
+  "description": "Configuration file of the dutctl device-under-test agent (dutagent). It lists the devices under test, the commands available for each device and the modules that implement each command.\nhttps://github.com/BlindspotSoftware/dutctl",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Version of the configuration format.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "examples": ["1.0.0-beta.2"]
+    },
+    "devices": {
+      "description": "Devices under test (DUTs) served by this agent, keyed by device name. Must not be empty. The names `list` and `version` are reserved.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "not": {
+          "enum": ["list", "version"]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/device"
+      }
+    }
+  },
+  "definitions": {
+    "device": {
+      "description": "A device under test (DUT).",
+      "type": "object",
+      "properties": {
+        "desc": {
+          "description": "Description of the device.",
+          "type": "string"
+        },
+        "cmds": {
+          "description": "Commands available for the device, keyed by command name. A device must have at least one command. The names `lock`, `unlock` and `help` are reserved.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "not": {
+              "enum": ["lock", "unlock", "help"]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/command"
+          }
+        }
+      },
+      "required": ["cmds"]
+    },
+    "command": {
+      "description": "A task that can be executed on a device under test. It is composed of one or more steps. Modules implement the steps and execute in the order they are defined.",
+      "type": "object",
+      "properties": {
+        "desc": {
+          "description": "Description of the command.",
+          "type": "string"
+        },
+        "args": {
+          "description": "Named arguments of the command. Module `args` can refer to them as `${name}`. A command cannot have both a passthrough module and declared arguments.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/argDecl"
+          }
+        },
+        "uses": {
+          "description": "Modules that implement the command, in order of execution. A command must have at least one module, and at most one module can be the passthrough module.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/module"
+          }
+        }
+      },
+      "required": ["uses"],
+      "if": {
+        "properties": {
+          "uses": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "passthrough": {
+                  "const": true
+                }
+              },
+              "required": ["passthrough"]
+            }
+          }
+        },
+        "required": ["uses"]
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "type": "array",
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    "argDecl": {
+      "description": "Declaration of a command argument.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name of the argument. Module `args` refer to it as `${name}`.",
+          "type": "string"
+        },
+        "desc": {
+          "description": "Description of the argument.",
+          "type": "string"
+        }
+      }
+    },
+    "duration": {
+      "description": "Go duration string, for example `500ms`, `2s` or `1m30s`.",
+      "type": "string",
+      "pattern": "^[-+]?(0|((\\d+(\\.\\d*)?|\\.\\d+)(ns|us|µs|μs|ms|s|m|h))+)$"
+    },
+    "gpioPin": {
+      "description": "Raw BCM2835/BCM2711 GPIO pin number.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "gpioBackend": {
+      "description": "For future use. Name of the GPIO backend. An unknown name falls back to `devmem`.",
+      "type": "string",
+      "default": "devmem",
+      "examples": ["devmem"]
+    },
+    "gpioLabel": {
+      "description": "Optional tag that describes the purpose of the pin or the item connected to it.",
+      "type": "string"
+    },
+    "module": {
+      "description": "A step of a command, implemented by a module.",
+      "type": "object",
+      "properties": {
+        "module": {
+          "description": "Name of the module. The agent rejects unknown module names.",
+          "type": "string",
+          "enum": [
+            "agent-status",
+            "demo-console",
+            "demo-flash",
+            "demo-switch",
+            "file",
+            "flash",
+            "flash-emulate",
+            "gpio-button",
+            "gpio-sensor",
+            "gpio-switch",
+            "ipmi",
+            "pdu",
+            "serial",
+            "shell",
+            "ssh",
+            "time-wait",
+            "wifisocket",
+            "wrap-download",
+            "wrap-fault",
+            "wrap-print",
+            "wrap-prompt",
+            "wrap-raw",
+            "wrap-upload"
+          ]
+        },
+        "passthrough": {
+          "description": "If true, this module is the passthrough module of the command: it receives the arguments given at runtime. A passthrough module must not have `args`.",
+          "type": "boolean",
+          "default": false
+        },
+        "args": {
+          "description": "Static arguments given to the module. They can refer to command arguments as `${name}`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "with": {
+          "description": "Module-specific options.",
+          "type": "object"
+        }
+      },
+      "required": ["module"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "passthrough": {
+                "const": true
+              }
+            },
+            "required": ["passthrough"]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "demo-console"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withDemoConsole"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "demo-switch"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withDemoSwitch"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "file"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withFile"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "flash"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withFlash"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "flash-emulate"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withFlashEmulate"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "gpio-button"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withGpioButton"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "gpio-sensor"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withGpioSensor"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "gpio-switch"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withGpioSwitch"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "ipmi"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withIpmi"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "pdu"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withPdu"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "serial"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withSerial"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "shell"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withShell"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "ssh"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withSsh"
+              }
+            },
+            "required": ["with"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "time-wait"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withTimeWait"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "wifisocket"
+              }
+            },
+            "required": ["module"]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/withWifiSocket"
+              }
+            },
+            "required": ["with"]
+          }
+        }
+      ]
+    },
+    "withDemoConsole": {
+      "description": "Options of the `demo-console` module: the serial console of the simulated demo board.",
+      "type": "object",
+      "properties": {
+        "expect": {
+          "description": "Text that ends the console once the board printed it, the last line of a boot for instance. If unset, the console runs until the user or the shell of the board ends it.",
+          "type": "string",
+          "examples": ["Welcome to the demo board."]
+        }
+      }
+    },
+    "withDemoSwitch": {
+      "description": "Options of the `demo-switch` module: a switch on a line of the simulated demo board.",
+      "type": "object",
+      "properties": {
+        "line": {
+          "description": "Line of the board the switch is wired to.",
+          "type": "string",
+          "enum": ["power", "write-protect"]
+        },
+        "cycle": {
+          "description": "How long a cycle keeps the line off, as a positive Go duration.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/duration"
+            }
+          ],
+          "default": "1s",
+          "examples": ["500ms"]
+        }
+      },
+      "required": ["line"]
+    },
+    "withFile": {
+      "description": "Options of the `file` module: file transfer between the client and the agent.",
+      "type": "object",
+      "properties": {
+        "permission": {
+          "description": "File permissions in octal format, with a leading `0`. Defaults to `0644` for files and `0755` for directories.",
+          "type": "string",
+          "pattern": "^0[0-7]*$",
+          "examples": ["0644", "0755"]
+        },
+        "operation": {
+          "description": "Operation of the module.",
+          "type": "string",
+          "enum": ["upload", "download"]
+        },
+        "source": {
+          "description": "Optional fixed source path. If set, the command-line argument is the destination.",
+          "type": "string"
+        },
+        "destination": {
+          "description": "Optional fixed destination path. If set, the command-line argument is the source.",
+          "type": "string"
+        }
+      },
+      "required": ["operation"]
+    },
+    "withFlash": {
+      "description": "Options of the `flash` module: read and write the SPI flash of the DUT with a flash tool.",
+      "type": "object",
+      "properties": {
+        "tool": {
+          "description": "Path to the flash tool on the agent. Its base name must be `flashrom`, `flashprog` or `dpcmd`.",
+          "type": "string",
+          "pattern": "(^|/)(flashrom|flashprog|dpcmd)$",
+          "examples": ["/usr/sbin/flashprog", "flashrom", "dpcmd"]
+        },
+        "programmer": {
+          "description": "Name of the flasher hardware. For `flashrom` and `flashprog` it is given with the `-p` flag and is required. For `dpcmd` it is optional and selects the USB device number with the `--device` flag.",
+          "type": "string",
+          "examples": ["dediprog", "ch341a_spi"]
+        }
+      },
+      "required": ["tool"],
+      "if": {
+        "properties": {
+          "tool": {
+            "type": "string",
+            "pattern": "(^|/)dpcmd$"
+          }
+        },
+        "required": ["tool"]
+      },
+      "else": {
+        "properties": {
+          "programmer": {
+            "type": "string"
+          }
+        },
+        "required": ["programmer"]
+      }
+    },
+    "withFlashEmulate": {
+      "description": "Options of the `flash-emulate` module: SPI flash emulation, for example with a Dediprog EM100Pro.",
+      "type": "object",
+      "properties": {
+        "tool": {
+          "description": "Path to the emulation tool on the agent.",
+          "type": "string",
+          "default": "em100"
+        },
+        "chip": {
+          "description": "SPI flash chip type identifier to emulate.",
+          "type": "string",
+          "examples": ["N25Q256A13"]
+        },
+        "device": {
+          "description": "USB device number to use when multiple emulators are connected.",
+          "type": "string"
+        }
+      },
+      "required": ["chip"]
+    },
+    "withGpioButton": {
+      "description": "Options of the `gpio-button` module: a push button on a GPIO pin.",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "$ref": "#/definitions/gpioPin"
+        },
+        "activelow": {
+          "description": "If true, the idle state is high, and low when pressed.",
+          "type": "boolean",
+          "default": false
+        },
+        "backend": {
+          "$ref": "#/definitions/gpioBackend"
+        },
+        "label": {
+          "$ref": "#/definitions/gpioLabel"
+        }
+      }
+    },
+    "withGpioSensor": {
+      "description": "Options of the `gpio-sensor` module: reads the level of a GPIO pin that the DUT drives.",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/gpioPin"
+            }
+          ],
+          "type": "integer",
+          "maximum": 57
+        },
+        "activelow": {
+          "description": "If true, the signal is active low: a low pin reads as active.",
+          "type": "boolean",
+          "default": false
+        },
+        "pull": {
+          "description": "Internal resistor of the pin (case insensitive).",
+          "type": "string",
+          "default": "off",
+          "anyOf": [
+            {
+              "enum": ["up", "down", "off"]
+            },
+            {
+              "pattern": "^([Uu][Pp]|[Dd][Oo][Ww][Nn]|[Oo][Ff][Ff]|)$"
+            }
+          ]
+        },
+        "backend": {
+          "$ref": "#/definitions/gpioBackend"
+        },
+        "label": {
+          "$ref": "#/definitions/gpioLabel"
+        }
+      }
+    },
+    "withGpioSwitch": {
+      "description": "Options of the `gpio-switch` module: an on/off switch on a GPIO pin.",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "$ref": "#/definitions/gpioPin"
+        },
+        "initial": {
+          "description": "Initial state of the switch (case insensitive). A value other than `on` gives `off`.",
+          "type": "string",
+          "default": "off",
+          "examples": ["on", "off"]
+        },
+        "activelow": {
+          "description": "If true, the switch is active low: switch on means GPIO pin low.",
+          "type": "boolean",
+          "default": false
+        },
+        "backend": {
+          "$ref": "#/definitions/gpioBackend"
+        },
+        "label": {
+          "$ref": "#/definitions/gpioLabel"
+        }
+      }
+    },
+    "withIpmi": {
+      "description": "Options of the `ipmi` module: power control through the IPMI interface of a BMC.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "description": "Hostname or IP address of the BMC of the DUT.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Port of the IPMI interface on the BMC.",
+          "type": "integer",
+          "default": 623
+        },
+        "user": {
+          "description": "User for IPMI authentication.",
+          "type": "string"
+        },
+        "password": {
+          "description": "Password for IPMI authentication. It is stored as plain text.",
+          "type": "string"
+        },
+        "timeout": {
+          "description": "Timeout of IPMI commands, as a Go duration. A value that does not parse gives the default.",
+          "type": "string",
+          "default": "10s"
+        }
+      },
+      "required": ["host"]
+    },
+    "withPdu": {
+      "description": "Options of the `pdu` module: power control through the HTTP API of a Power Distribution Unit.",
+      "type": "object",
+      "properties": {
+        "vendor": {
+          "description": "PDU HTTP API to use. Empty means `intellinet`.",
+          "type": "string",
+          "enum": ["", "intellinet", "gude", "netio"],
+          "default": "intellinet"
+        },
+        "host": {
+          "description": "Base address of the PDU, as an absolute URL with scheme.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/]",
+          "examples": ["http://192.168.1.100"]
+        },
+        "user": {
+          "description": "User for HTTP Basic Auth. Set it together with `password`, or leave both empty for no authentication.",
+          "type": "string"
+        },
+        "password": {
+          "description": "Password for HTTP Basic Auth. Set it together with `user`, or leave both empty for no authentication.",
+          "type": "string"
+        },
+        "outlet": {
+          "description": "Outlet to control, if the PDU has multiple outlets. 0 is the first outlet.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": ["host"],
+      "dependencies": {
+        "user": ["password"],
+        "password": ["user"]
+      }
+    },
+    "withSerial": {
+      "description": "Options of the `serial` module: a serial console of the DUT.",
+      "type": "object",
+      "properties": {
+        "port": {
+          "description": "Path to the serial device on the agent.",
+          "type": "string",
+          "examples": ["/dev/ttyUSB0"]
+        },
+        "baud": {
+          "description": "Baud rate of the serial device.",
+          "type": "integer",
+          "default": 115200
+        },
+        "delay": {
+          "description": "Pause before each send, to pace input. `0s` disables it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/duration"
+            }
+          ],
+          "default": "50ms"
+        },
+        "imap": {
+          "description": "Character maps applied to what the device sends, as named by the `--imap` option of picocom (case insensitive). For example `lfcrlf` for a device that ends its lines in a bare LF. Empty for a device that sends CR LF.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "anyOf": [
+              {
+                "enum": [
+                  "crlf",
+                  "crcrlf",
+                  "igncr",
+                  "lfcr",
+                  "lfcrlf",
+                  "ignlf",
+                  "bsdel",
+                  "delbs"
+                ]
+              },
+              {
+                "pattern": "^([Cc][Rr][Ll][Ff]|[Cc][Rr][Cc][Rr][Ll][Ff]|[Ii][Gg][Nn][Cc][Rr]|[Ll][Ff][Cc][Rr]|[Ll][Ff][Cc][Rr][Ll][Ff]|[Ii][Gg][Nn][Ll][Ff]|[Bb][Ss][Dd][Ee][Ll]|[Dd][Ee][Ll][Bb][Ss])$"
+              }
+            ]
+          }
+        }
+      },
+      "required": ["port"]
+    },
+    "withShell": {
+      "description": "Options of the `shell` module: runs a shell command on the agent.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Path to the shell executable on the agent.",
+          "type": "string",
+          "default": "/bin/sh"
+        },
+        "quiet": {
+          "description": "If true, stdout of the shell command is suppressed. stderr is always forwarded.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "withSsh": {
+      "description": "Options of the `ssh` module: runs commands on the DUT through SSH.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "description": "Hostname or IP address of the DUT.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Port of the SSH server on the DUT.",
+          "type": "integer",
+          "default": 22
+        },
+        "user": {
+          "description": "User name for the SSH connection.",
+          "type": "string",
+          "default": "root"
+        },
+        "password": {
+          "description": "Password for the SSH connection.",
+          "type": "string",
+          "default": ""
+        },
+        "privatekey": {
+          "description": "Path to the private key file of the agent.",
+          "type": "string"
+        },
+        "hostkey": {
+          "description": "Server host key for the SSH connection. If unset, the host key is not verified.",
+          "type": "string"
+        }
+      },
+      "required": ["host"]
+    },
+    "withTimeWait": {
+      "description": "Options of the `time-wait` module: waits for a duration.",
+      "type": "object",
+      "properties": {
+        "duration": {
+          "description": "Amount of time to wait.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/duration"
+            }
+          ],
+          "default": "1s"
+        }
+      }
+    },
+    "withWifiSocket": {
+      "description": "Options of the `wifisocket` module: power control through a Tasmota WiFi socket.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "description": "Base URL of the device. If the scheme is missing, `http://` is used.",
+          "type": "string",
+          "examples": ["http://192.168.1.50"]
+        },
+        "user": {
+          "description": "Optional user for HTTP Basic Auth.",
+          "type": "string"
+        },
+        "password": {
+          "description": "Optional password for HTTP Basic Auth.",
+          "type": "string"
+        },
+        "channel": {
+          "description": "Channel to control. A value of 0 or less gives 1.",
+          "type": "integer",
+          "default": 1
+        }
+      },
+      "required": ["host"]
+    }
+  }
+}

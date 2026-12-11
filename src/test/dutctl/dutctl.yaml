@@ -1,0 +1,208 @@
+# yaml-language-server: $schema=../../schemas/json/dutctl.json
+version: 1.0.0-beta.2
+devices:
+  agent:
+    desc: The agent itself as a device, with nothing attached to it.
+    cmds:
+      echo:
+        desc: Print the words you pass, as the module received them
+        uses:
+          - module: wrap-print
+            passthrough: true
+      hello:
+        desc: Greet someone by name
+        args:
+          - name: who
+            desc: The name to greet
+        uses:
+          - module: wrap-print
+            args:
+              - Hello, ${who}!
+      prompt:
+        uses:
+          - module: wrap-prompt
+      keys:
+        uses:
+          - module: wrap-raw
+      upload:
+        uses:
+          - module: wrap-upload
+            passthrough: true
+      download:
+        uses:
+          - module: wrap-download
+            passthrough: true
+      fail:
+        uses:
+          - module: wrap-fault
+            args:
+              - error
+              - the device did not answer
+      status:
+        uses:
+          - module: agent-status
+            passthrough: true
+          - module: time-wait
+            with:
+              duration: 2s
+          - module: agent-status
+      greet:
+        uses:
+          - module: shell
+            with:
+              path: bash
+              quiet: true
+            args:
+              - echo 'Greetings from the shell module!' > /tmp/shell-test.txt
+          - module: shell
+            passthrough: true
+  demo-board:
+    desc: A simulated board with a power line, a flash and a serial console.
+    cmds:
+      reboot:
+        desc: Power-cycle the board and watch it boot
+        uses:
+          - module: demo-switch
+            args:
+              - cycle
+            with:
+              line: power
+              cycle: 500ms
+          - module: demo-console
+            with:
+              expect: Welcome to the demo board.
+      update:
+        desc: Write a firmware image to the flash and boot it
+        args:
+          - name: image
+            desc: The firmware image on your machine
+        uses:
+          - module: demo-switch
+            args:
+              - 'off'
+            with:
+              line: write-protect
+          - module: demo-flash
+            args:
+              - write
+              - ${image}
+  fwci-dutctl-tester:
+    desc: A fwci dutctl tester
+    cmds:
+      power:
+        desc: Power switch
+        uses:
+          - module: gpio-switch
+            passthrough: true
+            with:
+              pin: 26
+              label: DUT power
+              initial: off
+              activelow: false
+              backend: devmem
+      reset:
+        uses:
+          - module: gpio-button
+            passthrough: true
+            with:
+              pin: 10
+              label: Reset line
+              activelow: true
+      pull-up:
+        uses:
+          - module: gpio-sensor
+            passthrough: true
+            with:
+              pin: 12
+              pull: Up
+              label: Power good
+      serial:
+        desc: Host serial
+        uses:
+          - module: serial
+            passthrough: true
+            with:
+              port: /dev/serial/by-id/usb-example-console
+              baud: 115200
+              delay: 50ms
+              imap:
+                - lfcrlf
+      console:
+        uses:
+          - module: serial
+            args: ['-i']
+            with:
+              port: /dev/ttyS2
+      flash:
+        desc: Host SPI flash chip
+        uses:
+          - module: flash
+            passthrough: true
+            with:
+              tool: dpcmd
+      flashprog:
+        uses:
+          - module: flash
+            passthrough: true
+            with:
+              tool: /usr/sbin/flashprog
+              programmer: dediprog
+      flash-emulate:
+        uses:
+          - module: flash-emulate
+            passthrough: true
+            with:
+              tool: em100
+              chip: N25Q256A13
+              device: '1'
+      pdu:
+        desc: Power switch via the Gude PDU (on|off|toggle|status)
+        uses:
+          - module: pdu
+            passthrough: true
+            with:
+              vendor: gude
+              host: http://192.168.1.200
+              user: admin
+              password: admin
+              outlet: 0
+          - module: time-wait
+            with:
+              duration: 1s
+      ipmi:
+        uses:
+          - module: ipmi
+            passthrough: true
+            with:
+              host: 192.168.1.100
+              port: 623
+              user: user
+              password: password
+              timeout: 10s
+      wifi:
+        uses:
+          - module: wifisocket
+            passthrough: true
+            with:
+              host: http://192.168.1.60
+              user: user
+              password: password
+              channel: 1
+      ssh:
+        uses:
+          - module: ssh
+            passthrough: true
+            with:
+              host: enigma
+              port: 22
+              user: oscar
+              privatekey: ./keys/id_ed25519
+      upload-script:
+        desc: Upload and install a script
+        uses:
+          - module: file
+            passthrough: true
+            with:
+              operation: upload
+              destination: /opt/scripts/install.sh
+              permission: '0755'
