@@ -1,0 +1,1080 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/krill.json",
+  "title": "Krill configuration",
+  "description": "Configuration file of Krill, the RPKI Certificate Authority and publication server by NLnet Labs (`krill.conf`). The Trust Anchor signer configuration (`krillta.conf`) uses a subset of these settings.",
+  "definitions": {
+    "storageUri": {
+      "description": "Storage location for Krill data. Use a URL such as `file:///var/lib/krill/data` (`local://` is also accepted) or a plain directory path. Krill uses a subdirectory for each type of data.",
+      "type": "string",
+      "examples": [
+        "file:///var/lib/krill/data",
+        "/var/lib/krill/data/",
+        "./data"
+      ]
+    },
+    "logLevel": {
+      "description": "The maximum log level, case-insensitive.",
+      "anyOf": [
+        {
+          "enum": ["off", "error", "warn", "info", "debug", "trace"]
+        },
+        {
+          "type": "string",
+          "pattern": "^([oO][fF][fF]|[eE][rR][rR][oO][rR]|[wW][aA][rR][nN]|[iI][nN][fF][oO]|[dD][eE][bB][uU][gG]|[tT][rR][aA][cC][eE])$"
+        }
+      ],
+      "default": "info"
+    },
+    "logType": {
+      "description": "Where to send log output.",
+      "type": "string",
+      "enum": ["stderr", "file", "syslog"],
+      "default": "file"
+    },
+    "logFile": {
+      "description": "Path of the log file. Used when `log_type` is `file`.",
+      "type": "string",
+      "default": "./krill.log"
+    },
+    "signerName": {
+      "description": "The name of a signer defined in `signers`.",
+      "type": "string"
+    },
+    "signer": {
+      "description": "A signer that creates and uses keys.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "A friendly name for the signer. Used to identify the signer in `default_signer` and `one_off_signer`.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The type of signer. `PKCS#11` and `KMIP` need Krill to be built with the `hsm` feature.",
+          "type": "string",
+          "enum": ["OpenSsl", "OpenSSL", "Pkcs11", "PKCS#11", "Kmip", "KMIP"]
+        },
+        "keys_storage_uri": {
+          "description": "OpenSSL signer: storage location for the keys. Defaults to the `keys` namespace in `storage_uri`.",
+          "type": "string",
+          "examples": ["file:///var/lib/krill/keys"]
+        },
+        "lib_path": {
+          "description": "PKCS#11 signer: path to the PKCS#11 library file.",
+          "type": "string",
+          "examples": ["/usr/lib/softhsm/libsofthsm2.so"]
+        },
+        "slot": {
+          "description": "PKCS#11 signer: the slot to use, as an integer slot ID or a string slot label.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "examples": [0, "My token"]
+        },
+        "user_pin": {
+          "description": "PKCS#11 signer: the user PIN to log in to the slot.",
+          "type": "string"
+        },
+        "login": {
+          "description": "PKCS#11 signer: whether to log in to the slot.",
+          "type": "boolean",
+          "default": true
+        },
+        "public_key_attributes": {
+          "description": "PKCS#11 attributes to set on created public keys.",
+          "type": "object",
+          "properties": {
+            "cka_modifiable": {
+              "description": "CK_TRUE if the object can be modified.",
+              "type": "boolean"
+            },
+            "CKA_MODIFIABLE": {
+              "description": "Alias of `cka_modifiable`. CK_TRUE if the object can be modified.",
+              "type": "boolean"
+            },
+            "cka_private": {
+              "description": "CK_TRUE if the object is a private object; CK_FALSE if it is a public object.",
+              "type": "boolean"
+            },
+            "CKA_PRIVATE": {
+              "description": "Alias of `cka_private`. CK_TRUE if the object is a private object; CK_FALSE if it is a public object.",
+              "type": "boolean"
+            }
+          }
+        },
+        "private_key_attributes": {
+          "description": "PKCS#11 attributes to set on created private keys.",
+          "type": "object",
+          "properties": {
+            "cka_extractable": {
+              "description": "CK_TRUE if the key is extractable and can be wrapped.",
+              "type": "boolean"
+            },
+            "CKA_EXTRACTABLE": {
+              "description": "Alias of `cka_extractable`. CK_TRUE if the key is extractable and can be wrapped.",
+              "type": "boolean"
+            },
+            "cka_modifiable": {
+              "description": "CK_TRUE if the object can be modified.",
+              "type": "boolean"
+            },
+            "CKA_MODIFIABLE": {
+              "description": "Alias of `cka_modifiable`. CK_TRUE if the object can be modified.",
+              "type": "boolean"
+            },
+            "cka_private": {
+              "description": "CK_TRUE if the object is a private object; CK_FALSE if it is a public object.",
+              "type": "boolean"
+            },
+            "CKA_PRIVATE": {
+              "description": "Alias of `cka_private`. CK_TRUE if the object is a private object; CK_FALSE if it is a public object.",
+              "type": "boolean"
+            },
+            "cka_sensitive": {
+              "description": "CK_TRUE if the key is sensitive.",
+              "type": "boolean"
+            },
+            "CKA_SENSITIVE": {
+              "description": "Alias of `cka_sensitive`. CK_TRUE if the key is sensitive.",
+              "type": "boolean"
+            }
+          }
+        },
+        "host": {
+          "description": "KMIP signer: domain name or IP address of the KMIP server.",
+          "type": "string"
+        },
+        "port": {
+          "description": "KMIP signer: TCP port of the KMIP server.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 5696,
+          "maximum": 65535
+        },
+        "insecure": {
+          "description": "KMIP signer: if true, do not verify the TLS certificate of the server.",
+          "type": "boolean",
+          "default": false
+        },
+        "force": {
+          "description": "KMIP signer: if true, use the server even if it does not support all needed operations.",
+          "type": "boolean",
+          "default": false
+        },
+        "server_cert_path": {
+          "description": "KMIP signer: path to the TLS certificate of the server, in PEM format.",
+          "type": "string"
+        },
+        "server_ca_cert_path": {
+          "description": "KMIP signer: path to the CA certificate that issued the server certificate, in PEM format.",
+          "type": "string"
+        },
+        "client_cert_path": {
+          "description": "KMIP signer: path to the TLS client certificate, in PEM format.",
+          "type": "string"
+        },
+        "client_cert_private_key_path": {
+          "description": "KMIP signer: path to the private key of the TLS client certificate, in PEM format.",
+          "type": "string"
+        },
+        "username": {
+          "description": "KMIP signer: username to authenticate with the server.",
+          "type": "string"
+        },
+        "password": {
+          "description": "KMIP signer: password to authenticate with the server.",
+          "type": "string"
+        },
+        "retry_seconds": {
+          "description": "Initial number of seconds to wait before retrying a failed connection to the signer.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 2
+        },
+        "backoff_multiplier": {
+          "description": "Multiplier for the retry wait time after each failed attempt.",
+          "type": "number",
+          "minimum": 0,
+          "default": 1.5
+        },
+        "max_retry_seconds": {
+          "description": "Maximum number of seconds to keep retrying a failed connection to the signer.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 30
+        },
+        "connect_timeout_seconds": {
+          "description": "KMIP signer: TCP connect timeout in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 5
+        },
+        "read_timeout_seconds": {
+          "description": "KMIP signer: TCP read timeout in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 5
+        },
+        "write_timeout_seconds": {
+          "description": "KMIP signer: TCP write timeout in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 5
+        },
+        "max_lifetime_seconds": {
+          "description": "KMIP signer: maximum lifetime of a pooled connection in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 1800
+        },
+        "max_idle_seconds": {
+          "description": "KMIP signer: maximum idle time of a pooled connection in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 600
+        },
+        "max_connections": {
+          "description": "KMIP signer: maximum number of concurrent connections to the server.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
+        },
+        "max_response_bytes": {
+          "description": "KMIP signer: maximum size of a server response in bytes.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 65536
+        }
+      },
+      "required": ["name", "type"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["Pkcs11", "PKCS#11"]
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "lib_path": {},
+              "slot": {}
+            },
+            "required": ["lib_path", "slot"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["Kmip", "KMIP"]
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "host": {}
+            },
+            "required": ["host"]
+          }
+        }
+      ]
+    },
+    "signers": {
+      "description": "The signers that Krill can use. If not set, Krill uses one OpenSSL signer.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/signer"
+      }
+    },
+    "signerProbeRetrySeconds": {
+      "description": "Number of seconds to wait between attempts to connect to a signer that is not available.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 30
+    },
+    "taTiming": {
+      "description": "Timing settings for the Trust Anchor.",
+      "type": "object",
+      "properties": {
+        "certificate_validity_years": {
+          "description": "Validity of the Trust Anchor certificate in years.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 100
+        },
+        "issued_certificate_validity_weeks": {
+          "description": "Validity of certificates issued by the Trust Anchor in weeks.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 52
+        },
+        "issued_certificate_reissue_weeks_before": {
+          "description": "Number of weeks before expiry at which the Trust Anchor reissues certificates.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 26
+        },
+        "mft_next_update_weeks": {
+          "description": "Number of weeks until the next update of the Trust Anchor manifest and CRL.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 12
+        },
+        "signed_message_validity_days": {
+          "description": "Validity of signed messages between the Trust Anchor proxy and signer in days.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 14
+        }
+      },
+      "additionalProperties": false
+    },
+    "claimRule": {
+      "description": "A claim transformation rule. The first rule that succeeds is used.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "The claim set to search. If not set, all token and userinfo claim responses are searched.",
+          "type": "string",
+          "enum": [
+            "id-token-standard-claim",
+            "id-token-additional-claim",
+            "user-info-standard-claim",
+            "user-info-additional-claim"
+          ]
+        },
+        "claim": {
+          "description": "The name of the claim to look at. If not set, the value of `subst` is used as is.",
+          "type": "string"
+        },
+        "match": {
+          "description": "A regular expression that is applied to the value of the claim. If not set, any simple value matches and is used as is.",
+          "type": "string",
+          "examples": ["^KrillAdmins$"]
+        },
+        "subst": {
+          "description": "The transformation of a value matched by `match`. `$ref` or `${ref}` refers to a capture group by index or name. Use `$$` for a literal `$`.",
+          "type": "string",
+          "examples": ["admin"]
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "claim": {}
+          },
+          "required": ["claim"]
+        },
+        {
+          "properties": {
+            "subst": {}
+          },
+          "required": ["subst"],
+          "not": {
+            "properties": {
+              "match": {}
+            },
+            "required": ["match"]
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "ip": {
+      "description": "The IP address or addresses that Krill binds to.",
+      "oneOf": [
+        {
+          "description": "IP address",
+          "type": "string",
+          "anyOf": [
+            {
+              "format": "ipv4"
+            },
+            {
+              "format": "ipv6"
+            }
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "description": "IP address",
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "ipv4"
+              },
+              {
+                "format": "ipv6"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      ],
+      "default": "127.0.0.1",
+      "examples": ["127.0.0.1", ["127.0.0.1", "::1"]]
+    },
+    "port": {
+      "description": "The TCP port that Krill binds to, on all IP addresses.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 3000,
+      "maximum": 65535
+    },
+    "https_mode": {
+      "description": "How Krill sets up HTTPS. `generate` creates a self-signed certificate. `existing` uses `cert.pem` and `key.pem` in `tls_keys_dir`. `disable` uses plain HTTP, for use behind a TLS-terminating proxy.",
+      "type": "string",
+      "enum": ["existing", "generate", "disable"],
+      "default": "generate"
+    },
+    "unix_socket_enabled": {
+      "description": "Whether Krill listens on a Unix socket.",
+      "type": "boolean",
+      "default": true
+    },
+    "unix_socket": {
+      "description": "Path of the Unix socket.",
+      "type": "string",
+      "default": "/run/krill/krill.sock"
+    },
+    "unix_users": {
+      "description": "Map of Unix user names to Krill role names, for clients that connect through the Unix socket.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {
+        "root": "admin"
+      }
+    },
+    "storage_uri": {
+      "$ref": "#/definitions/storageUri"
+    },
+    "data_dir": {
+      "$ref": "#/definitions/storageUri",
+      "description": "Alias of `storage_uri`."
+    },
+    "use_history_cache": {
+      "description": "Whether to keep the command history of CAs in memory. This uses more memory but makes history queries faster. The default is `true` for `krill.conf` and `false` for `krillta.conf`.",
+      "type": "boolean",
+      "default": true
+    },
+    "tls_keys_dir": {
+      "description": "Directory for the HTTPS key and certificate (`key.pem` and `cert.pem`). Defaults to `ssl` in the data directory.",
+      "type": "string"
+    },
+    "repo_dir": {
+      "description": "Directory for the repository files of the embedded publication server. Defaults to `repo` in the data directory.",
+      "type": "string"
+    },
+    "ta_support_enabled": {
+      "description": "Whether Trust Anchor support is enabled. Only for test environments or for operators of an RPKI Trust Anchor.",
+      "type": "boolean",
+      "default": false
+    },
+    "ta_signer_enabled": {
+      "description": "Whether the Trust Anchor signer is embedded in Krill. Only for test environments.",
+      "type": "boolean",
+      "default": false
+    },
+    "pid_file": {
+      "description": "Path of the PID file. Defaults to `krill.pid` in the data directory.",
+      "type": "string",
+      "examples": ["./data/krill.pid"]
+    },
+    "service_uri": {
+      "description": "The public base URI of Krill, used by the UI, the API, and RFC 8181 and RFC 6492 clients. Must use HTTPS and end with a slash.",
+      "type": "string",
+      "default": "https://localhost:3000/",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "log_level": {
+      "$ref": "#/definitions/logLevel"
+    },
+    "log_type": {
+      "$ref": "#/definitions/logType"
+    },
+    "log_file": {
+      "$ref": "#/definitions/logFile"
+    },
+    "syslog_facility": {
+      "description": "The syslog facility. Used when `log_type` is `syslog`.",
+      "type": "string",
+      "default": "daemon"
+    },
+    "num_threads": {
+      "description": "Number of worker threads. Defaults to the number of CPUs.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "admin_token": {
+      "description": "The token for the admin API and the UI. If not set, Krill uses the `KRILL_ADMIN_TOKEN` environment variable.",
+      "type": "string"
+    },
+    "auth_token": {
+      "description": "Alias of `admin_token`.",
+      "type": "string"
+    },
+    "auth_type": {
+      "description": "The provider for authentication, identity and authorization. `config-file` and `openid-connect` need Krill to be built with the `multi-user` feature. `admin-token` is always available as a fallback, for example for `krillc`.",
+      "type": "string",
+      "enum": ["admin-token", "config-file", "openid-connect"],
+      "default": "admin-token"
+    },
+    "auth_users": {
+      "description": "Users for `auth_type = \"config-file\"`, keyed by the user ID (for example an email address) that is entered at login.",
+      "type": "object",
+      "additionalProperties": {
+        "description": "A user of the config file auth provider.",
+        "type": "object",
+        "properties": {
+          "password_hash": {
+            "description": "The password hash. Generate it with `krillc config user`.",
+            "type": "string"
+          },
+          "salt": {
+            "description": "The password salt. Generate it with `krillc config user`.",
+            "type": "string"
+          },
+          "role": {
+            "description": "The name of the role of the user, from `auth_roles`.",
+            "type": "string"
+          },
+          "attributes": {
+            "description": "Deprecated: user attributes. Use `role` instead.",
+            "type": "object",
+            "properties": {
+              "role": {
+                "description": "The name of the role of the user, from `auth_roles`.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "deprecated": true
+          }
+        },
+        "required": ["password_hash", "salt"],
+        "anyOf": [
+          {
+            "properties": {
+              "role": {}
+            },
+            "required": ["role"]
+          },
+          {
+            "required": ["attributes"],
+            "properties": {
+              "attributes": {
+                "properties": {
+                  "role": {}
+                },
+                "required": ["role"],
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "auth_openidconnect": {
+      "description": "Settings for `auth_type = \"openid-connect\"`, which delegates user authentication to an OpenID Connect provider.",
+      "type": "object",
+      "properties": {
+        "issuer_url": {
+          "description": "The URL of the OpenID Connect provider discovery endpoint. `/.well-known/openid_configuration` is appended if not present.",
+          "type": "string",
+          "format": "uri"
+        },
+        "client_id": {
+          "description": "The client ID from the OpenID Connect provider.",
+          "type": "string"
+        },
+        "client_secret": {
+          "description": "The client secret from the OpenID Connect provider.",
+          "type": "string"
+        },
+        "insecure": {
+          "description": "If true, do not verify the signature of the token ID endpoint response. Strongly discouraged.",
+          "type": "boolean",
+          "default": false
+        },
+        "extra_login_scopes": {
+          "description": "Additional OAuth 2.0 scopes to request at login, for example `profile` or `offline_access`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extra_login_params": {
+          "description": "Additional HTTP query parameters for the authorization request.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "examples": [
+            {
+              "display": "popup"
+            }
+          ]
+        },
+        "prompt_for_login": {
+          "description": "Whether to send `prompt=login` to the provider.",
+          "type": "boolean",
+          "default": true
+        },
+        "logout_url": {
+          "description": "A URL to redirect the user to in order to log out, for providers that do not announce a supported logout mechanism.",
+          "type": "string",
+          "format": "uri"
+        },
+        "id_claims": {
+          "description": "Rules to get the user ID from the claims of the provider response.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/claimRule"
+          },
+          "default": [
+            {
+              "claim": "email"
+            }
+          ]
+        },
+        "role_claims": {
+          "description": "Rules to get the user role from the claims of the provider response.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/claimRule"
+          },
+          "default": [
+            {
+              "claim": "role"
+            }
+          ]
+        }
+      },
+      "required": ["issuer_url", "client_id", "client_secret"]
+    },
+    "auth_roles": {
+      "description": "Roles, keyed by role name. A role grants permissions, optionally only for some CAs. If not set, the roles `admin`, `readwrite` and `readonly` are defined.",
+      "type": "object",
+      "additionalProperties": {
+        "description": "A role.",
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "description": "The permissions granted by the role. `any`, `read` and `update` include the respective permissions for all components.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "login",
+                "pub-admin",
+                "pub-list",
+                "pub-read",
+                "pub-create",
+                "pub-delete",
+                "ca-list",
+                "ca-read",
+                "ca-create",
+                "ca-update",
+                "ca-admin",
+                "ca-delete",
+                "routes-read",
+                "routes-update",
+                "routes-analysis",
+                "aspas-read",
+                "aspas-update",
+                "bgpsec-read",
+                "bgpsec-update",
+                "rta-list",
+                "rta-read",
+                "rta-update",
+                "any",
+                "read",
+                "update"
+              ]
+            }
+          },
+          "cas": {
+            "description": "The handles of the CAs that the role grants access to. If not set, access is granted to all CAs.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["permissions"]
+      }
+    },
+    "default_signer": {
+      "$ref": "#/definitions/signerName",
+      "description": "The name of the signer for new keys. Required if more than one signer is defined."
+    },
+    "one_off_signer": {
+      "$ref": "#/definitions/signerName",
+      "description": "The name of the signer for one-off keys. Defaults to an OpenSSL signer."
+    },
+    "signer_probe_retry_seconds": {
+      "$ref": "#/definitions/signerProbeRetrySeconds"
+    },
+    "signers": {
+      "$ref": "#/definitions/signers"
+    },
+    "ca_refresh_seconds": {
+      "description": "Interval in seconds at which CAs ask their parents for updates. Values below 3600 or above 3 days are clamped.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 86400,
+      "maximum": 4294967295
+    },
+    "ca_refresh": {
+      "description": "Alias of `ca_refresh_seconds`.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "ca_refresh_jitter_seconds": {
+      "description": "Maximum random jitter in seconds that is added to `ca_refresh_seconds`, to spread the load.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 43200,
+      "maximum": 4294967295
+    },
+    "ca_refresh_parents_batch_size": {
+      "description": "Number of parent requests that are done in parallel.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 25
+    },
+    "suspend_child_after_inactive_hours": {
+      "description": "Number of hours after which an inactive child CA is suspended. If not set, children are not suspended.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "post_limit_api": {
+      "description": "Maximum size in bytes of API POST requests.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 262144
+    },
+    "post_limit_rfc8181": {
+      "description": "Maximum size in bytes of RFC 8181 publication protocol POST requests.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 33554432
+    },
+    "rfc8181_log_dir": {
+      "description": "Directory to log RFC 8181 publication protocol messages to.",
+      "type": "string"
+    },
+    "post_limit_rfc6492": {
+      "description": "Maximum size in bytes of RFC 6492 provisioning protocol POST requests.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 1048576
+    },
+    "post_protocol_msg_timeout_seconds": {
+      "description": "Timeout in seconds for RFC 8181 and RFC 6492 requests to remote servers.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 240
+    },
+    "rfc6492_log_dir": {
+      "description": "Directory to log RFC 6492 provisioning protocol messages to.",
+      "type": "string"
+    },
+    "bgp_riswhois_enabled": {
+      "description": "Whether to download RIPE RIS whois data for the BGP analysis of ROAs.",
+      "type": "boolean",
+      "default": true
+    },
+    "bgp_riswhois_v4_uri": {
+      "description": "URI of the RIPE RIS whois IPv4 dump.",
+      "type": "string",
+      "default": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz",
+      "format": "uri"
+    },
+    "bgp_riswhois_v6_uri": {
+      "description": "URI of the RIPE RIS whois IPv6 dump.",
+      "type": "string",
+      "default": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz",
+      "format": "uri"
+    },
+    "bgp_riswhois_refresh_minutes": {
+      "description": "Interval in minutes at which RIPE RIS whois data is downloaded.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 60,
+      "maximum": 4294967295
+    },
+    "roa_aggregate_threshold": {
+      "description": "Number of ROA configurations in a CA at which Krill aggregates ROAs per ASN.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 100
+    },
+    "roa_deaggregate_threshold": {
+      "description": "Number of ROA configurations in a CA below which Krill stops aggregating ROAs per ASN.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 90
+    },
+    "timing_publish_next_hours": {
+      "description": "Number of hours until the next update time of manifests and CRLs. Must be 2 or higher.",
+      "type": "integer",
+      "minimum": 2,
+      "default": 24,
+      "maximum": 4294967295
+    },
+    "timing_publish_next_jitter_hours": {
+      "description": "Maximum random jitter in hours that is subtracted from `timing_publish_next_hours`. Must not exceed half of `timing_publish_next_hours`.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 4,
+      "maximum": 4294967295
+    },
+    "timing_publish_hours_before_next": {
+      "description": "Number of hours before the next update time at which manifests and CRLs are republished. Must be 1 or higher.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 8,
+      "maximum": 4294967295
+    },
+    "timing_child_certificate_valid_weeks": {
+      "description": "Validity of certificates issued to child CAs in weeks.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 52,
+      "maximum": 4294967295
+    },
+    "timing_child_certificate_reissue_weeks_before": {
+      "description": "Number of weeks before expiry at which certificates of child CAs are reissued.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 4,
+      "maximum": 4294967295
+    },
+    "timing_roa_valid_weeks": {
+      "description": "Validity of ROAs in weeks.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 52,
+      "maximum": 4294967295
+    },
+    "timing_roa_reissue_weeks_before": {
+      "description": "Number of weeks before expiry at which ROAs are reissued.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 4,
+      "maximum": 4294967295
+    },
+    "timing_aspa_valid_weeks": {
+      "description": "Validity of ASPA objects in weeks.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 52,
+      "maximum": 4294967295
+    },
+    "timing_aspa_reissue_weeks_before": {
+      "description": "Number of weeks before expiry at which ASPA objects are reissued.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 4,
+      "maximum": 4294967295
+    },
+    "timing_bgpsec_valid_weeks": {
+      "description": "Validity of BGPsec router certificates in weeks.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 52,
+      "maximum": 4294967295
+    },
+    "timing_bgpsec_reissue_weeks_before": {
+      "description": "Number of weeks before expiry at which BGPsec router certificates are reissued.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 4,
+      "maximum": 4294967295
+    },
+    "rrdp_delta_files_min_nr": {
+      "description": "Minimum number of RRDP delta files to keep, regardless of their age.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 5
+    },
+    "rrdp_delta_files_min_seconds": {
+      "description": "Minimum age in seconds of RRDP delta files before they can be removed.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 1200,
+      "maximum": 4294967295
+    },
+    "rrdp_delta_files_max_nr": {
+      "description": "Maximum number of RRDP delta files to keep.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 50
+    },
+    "rrdp_delta_files_max_seconds": {
+      "description": "Maximum age in seconds of RRDP delta files to keep.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 7200,
+      "maximum": 4294967295
+    },
+    "rrdp_delta_interval_min_seconds": {
+      "description": "Minimum interval in seconds between RRDP deltas. Changes are batched within this interval.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "maximum": 4294967295
+    },
+    "rrdp_files_archive": {
+      "description": "Whether to archive old RRDP files instead of removing them.",
+      "type": "boolean",
+      "default": false
+    },
+    "metrics_hide_ca_details": {
+      "description": "Whether to hide per-CA details in the Prometheus metrics.",
+      "type": "boolean",
+      "default": false
+    },
+    "metrics_hide_child_details": {
+      "description": "Whether to hide per-child details in the Prometheus metrics.",
+      "type": "boolean",
+      "default": false
+    },
+    "metrics_hide_publisher_details": {
+      "description": "Whether to hide per-publisher details in the Prometheus metrics.",
+      "type": "boolean",
+      "default": false
+    },
+    "metrics_hide_roa_details": {
+      "description": "Whether to hide ROA details in the Prometheus metrics.",
+      "type": "boolean",
+      "default": false
+    },
+    "testbed": {
+      "description": "Testbed mode settings. If set, Krill runs as an RPKI test environment with an embedded Trust Anchor and publication server.",
+      "type": "object",
+      "properties": {
+        "ta_aia": {
+          "description": "The rsync URI of the Trust Anchor certificate.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^rsync://",
+          "examples": ["rsync://testbed.example.com/ta/ta.cer"]
+        },
+        "ta_uri": {
+          "description": "The HTTPS URI of the Trust Anchor certificate.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "examples": ["https://testbed.example.com/ta/ta.cer"]
+        },
+        "rrdp_base_uri": {
+          "description": "The base HTTPS URI of the RRDP repository.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "examples": ["https://testbed.example.com/rrdp/"]
+        },
+        "rsync_jail": {
+          "description": "The base rsync URI of the repository.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^rsync://",
+          "examples": ["rsync://testbed.example.com/repo/"]
+        }
+      },
+      "required": ["ta_aia", "ta_uri", "rrdp_base_uri", "rsync_jail"],
+      "additionalProperties": false
+    },
+    "benchmark": {
+      "description": "Benchmark settings. If set, Krill creates CAs with ROAs at startup, for testing only.",
+      "type": "object",
+      "properties": {
+        "cas": {
+          "description": "Number of CAs to create.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ca_roas": {
+          "description": "Number of ROAs to create for each CA.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["cas", "ca_roas"],
+      "additionalProperties": false
+    },
+    "ta_timing": {
+      "$ref": "#/definitions/taTiming"
+    },
+    "timing_config": {
+      "$ref": "#/definitions/taTiming",
+      "description": "Alias of `ta_timing`."
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "storage_uri": {}
+      },
+      "required": ["storage_uri"]
+    },
+    {
+      "properties": {
+        "data_dir": {}
+      },
+      "required": ["data_dir"]
+    }
+  ],
+  "allOf": [
+    {
+      "not": {
+        "properties": {
+          "admin_token": {},
+          "auth_token": {}
+        },
+        "required": ["admin_token", "auth_token"]
+      }
+    },
+    {
+      "not": {
+        "properties": {
+          "ca_refresh_seconds": {},
+          "ca_refresh": {}
+        },
+        "required": ["ca_refresh_seconds", "ca_refresh"]
+      }
+    },
+    {
+      "not": {
+        "properties": {
+          "ta_timing": {},
+          "timing_config": {}
+        },
+        "required": ["ta_timing", "timing_config"]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

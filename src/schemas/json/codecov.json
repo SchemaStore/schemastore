@@ -19,9 +19,16 @@
           "default": "auto"
         },
         "threshold": {
-          "type": "string",
-          "default": "0%",
-          "pattern": "^([0-9]+\\.?[0-9]*|\\.[0-9]+)%?$"
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9]+\\.?[0-9]*|\\.[0-9]+)%?$"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "default": "0%"
         },
         "base": {
           "type": "string",
@@ -49,7 +56,7 @@
         },
         "if_not_found": {
           "type": "string",
-          "enum": ["failure", "success"],
+          "enum": ["failure", "success", "error", "ignore"],
           "default": "success"
         },
         "informational": {
@@ -62,7 +69,7 @@
         },
         "if_ci_failed": {
           "type": "string",
-          "enum": ["error", "success"]
+          "enum": ["error", "success", "failure", "ignore"]
         },
         "flag_coverage_not_uploaded_behavior": {
           "type": "string",
@@ -148,6 +155,86 @@
         },
         "only_pulls": {
           "type": "boolean"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "managementStatus": {
+      "$comment": "See https://docs.codecov.com/docs/flags#two-approaches-to-flag-management and https://docs.codecov.com/docs/components",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/default"
+        }
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["project", "patch", "changes"]
+        },
+        "name_prefix": {
+          "type": "string",
+          "pattern": "^[\\w\\-.]+$"
+        },
+        "carryforward_behavior": {
+          "type": "string",
+          "enum": ["include", "exclude", "pass"]
+        }
+      }
+    },
+    "flagRule": {
+      "type": "object",
+      "properties": {
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/managementStatus"
+          }
+        },
+        "carryforward": {
+          "type": "boolean"
+        },
+        "carryforward_mode": {
+          "type": "string",
+          "enum": ["all", "labels"]
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "after_n_builds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "componentRule": {
+      "type": "object",
+      "properties": {
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/managementStatus"
+          }
+        },
+        "flag_regexes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "paths": {
           "type": "array",
@@ -627,6 +714,62 @@
           }
         }
       ]
+    },
+    "flag_management": {
+      "description": "Default and per-flag rules for flags. See https://docs.codecov.com/docs/flags#two-approaches-to-flag-management for details.",
+      "type": "object",
+      "properties": {
+        "default_rules": {
+          "$ref": "#/definitions/flagRule"
+        },
+        "individual_flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/definitions/flagRule"
+              }
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      }
+    },
+    "component_management": {
+      "description": "Components and their status checks. See https://docs.codecov.com/docs/components for details.",
+      "type": "object",
+      "properties": {
+        "default_rules": {
+          "$ref": "#/definitions/componentRule"
+        },
+        "individual_components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/definitions/componentRule"
+              }
+            ],
+            "required": ["component_id"],
+            "properties": {
+              "component_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     },
     "comment": {
       "description": "Pull request comments. See https://docs.codecov.io/docs/pull-request-comments for details.",

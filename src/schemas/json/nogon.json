@@ -1,0 +1,763 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/nogon.json",
+  "title": "Nogon configuration",
+  "description": "Configuration file for Nogon (formerly Hister), a self-hosted browsing history search engine. Unknown keys are rejected.",
+  "type": "object",
+  "properties": {
+    "app": {
+      "description": "General application settings.",
+      "properties": {
+        "directory": {
+          "description": "Directory where Nogon stores its data, including the index, rules, and secret key.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Main title shown on the web UI home page.",
+          "type": "string",
+          "maxLength": 256,
+          "default": "Nogon"
+        },
+        "subtitle": {
+          "description": "Secondary title shown below the main title on the web UI home page. Set it to an empty string to hide it.",
+          "type": "string",
+          "maxLength": 1024,
+          "default": "Your own search engine"
+        },
+        "color_scheme": {
+          "description": "Default web UI color scheme. Supported values are automatic, dark, and light. Choose a personal theme in My preferences or under Appearance in the navigation menu.",
+          "type": "string",
+          "enum": ["automatic", "light", "dark"],
+          "default": "automatic"
+        },
+        "snippet_length": {
+          "description": "Maximum number of characters in search result text snippets and semantic previews, excluding highlighting and ellipses. Must be positive. Web changes apply immediately; reload or restart after editing the file. No reindexing is needed.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 300
+        },
+        "search_url": {
+          "description": "Fallback web search URL. Use {query} as the placeholder for the search term.",
+          "type": "string",
+          "maxLength": 4096,
+          "default": "https://google.com/search?q={query}",
+          "examples": ["https://duckduckgo.com/?q={query}"]
+        },
+        "access_token": {
+          "description": "Optional access token for securing the API. See the Access Token section below.",
+          "type": "string"
+        },
+        "user_handling": {
+          "description": "Enables multiple user mode. See the User Handling documentation for details.",
+          "type": "boolean",
+          "default": false
+        },
+        "public": {
+          "description": "Allows unauthenticated users to search public documents, use API docs, MCP search, previews, and file serving. Requires access_token or user_handling.",
+          "type": "boolean",
+          "default": false
+        },
+        "log_level": {
+          "description": "Log verbosity. Supported values are error, warning, info, debug, and trace. The err and warn aliases are also accepted.",
+          "type": "string",
+          "enum": ["error", "err", "warning", "warn", "info", "debug", "trace"],
+          "default": "info"
+        },
+        "log_file": {
+          "description": "Path to a log file. Nogon creates or appends to this file instead of writing logs to standard error.",
+          "type": "string"
+        },
+        "log_format": {
+          "description": "Log output format. Text emits colored human readable lines. JSON emits one object per entry for log aggregators.",
+          "type": "string",
+          "enum": ["text", "json"],
+          "default": "text"
+        },
+        "log_full_urls": {
+          "description": "Logs full URLs including query strings and fragments. By default, query strings and fragments are stripped from logged URLs; enabling this can disclose session tokens, OAuth codes and states, API keys, and previewed document URLs in logs.",
+          "type": "boolean",
+          "default": false
+        },
+        "debug_sql": {
+          "description": "Enables verbose SQL query logging.",
+          "type": "boolean",
+          "default": false
+        },
+        "open_results_on_new_tab": {
+          "description": "Sets the default for opening Search and History results in a new tab. Each person can change it in My preferences or the search Actions menu.",
+          "type": "boolean",
+          "default": false
+        },
+        "show_suggestions": {
+          "description": "Sets the default for Show suggestions. Each person can change it in My preferences or the search Actions menu.",
+          "type": "boolean",
+          "default": false
+        },
+        "redirect_on_no_results": {
+          "description": "Redirects to the configured search_url when a query returns no results. Disable it to remain within Nogon.",
+          "type": "boolean",
+          "default": true
+        },
+        "display_extractor_config": {
+          "description": "Includes extractor option definitions in the extractor API response so clients can display configuration details.",
+          "type": "boolean",
+          "default": false
+        },
+        "disable_previews": {
+          "description": "Disables the preview panel and prevents HTML storage. See the Disable Previews section below.",
+          "type": "boolean",
+          "default": false
+        },
+        "profiler": {
+          "description": "Serves the Go runtime profiling endpoints under /debug/pprof, behind the same authentication as the rest of the API.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "server": {
+      "description": "Web server settings.",
+      "properties": {
+        "address": {
+          "description": "Host and port to listen on, or unix:/absolute/path for a Unix socket. Use [::]:4433 or 0.0.0.0:4433 to listen on all interfaces.",
+          "type": "string",
+          "default": "127.0.0.1:4433",
+          "examples": [
+            "127.0.0.1:4433",
+            "0.0.0.0:4433",
+            "unix:/run/nogon/nogon.sock"
+          ]
+        },
+        "base_url": {
+          "description": "Public URL of the Nogon instance. Required when listening on all interfaces or a Unix socket. It must match how you access Nogon.",
+          "type": "string"
+        },
+        "database": {
+          "description": "SQLite filename relative to app.directory or a PostgreSQL DSN. See Database Backends below.",
+          "type": "string",
+          "default": "db.sqlite3",
+          "examples": [
+            "db.sqlite3",
+            "postgres://user:password@localhost:5432/nogon?sslmode=disable"
+          ]
+        },
+        "max_batch_body_size": {
+          "description": "Maximum request size in MiB for document uploads, PDF uploads, and batches. For PDFs, the limit includes the encoded content. Import clients use this value to keep submitted batches within the server limit.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8796093022207,
+          "default": 40
+        },
+        "proxy_auth_header": {
+          "description": "Authenticates users by a header set by a trusted authentication proxy and automatically enables user handling. Unsafe without an authentication proxy and protection against direct access. See Reverse Proxy Authentication below.",
+          "type": "string"
+        },
+        "oauth": {
+          "description": "Optional map of OAuth or OIDC provider configurations. See OAuth below.",
+          "additionalProperties": {
+            "description": "OAuthEntry holds configuration for a single OAuth 2.0 / OIDC provider.",
+            "properties": {
+              "client_id": {
+                "description": "OAuth application client ID issued by the provider.",
+                "type": "string"
+              },
+              "client_secret": {
+                "description": "OAuth application client secret issued by the provider.",
+                "type": "string"
+              },
+              "configuration_url": {
+                "description": "OIDC discovery URL. For OIDC, either set this or configure auth_url, token_url, and userinfo_url directly.",
+                "type": "string"
+              },
+              "auth_url": {
+                "description": "Overrides the provider authorization endpoint. Required for OIDC when configuration_url is not set. Optional for GitHub and Google.",
+                "type": "string"
+              },
+              "token_url": {
+                "description": "Overrides the provider token endpoint. Required for OIDC when configuration_url is not set. Optional for GitHub and Google.",
+                "type": "string"
+              },
+              "userinfo_url": {
+                "description": "Overrides the OIDC user information endpoint. Required when configuration_url is not set or its discovery response does not provide this endpoint.",
+                "type": "string"
+              },
+              "scopes": {
+                "description": "Additional OAuth scopes to request. Provider defaults are always included.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "disable_pkce": {
+                "description": "Disables S256 PKCE for this provider. Use only for older providers that reject PKCE parameters.",
+                "type": "boolean"
+              },
+              "identity_claim": {
+                "description": "OIDC only. UserInfo claim used to match a Nogon account, such as sub. Empty uses email for compatibility. See OIDC Account Identity before changing this for existing accounts.",
+                "type": "string"
+              },
+              "admin_groups": {
+                "description": "OIDC only. Membership in any listed group grants administrator access. When configured, each OIDC login also removes administrator access from nonmembers.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "groups_claim": {
+                "description": "OIDC only. Exact UserInfo claim name containing group memberships. Used when admin_groups is configured. Empty uses groups.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": ["client_id"]
+          },
+          "type": "object",
+          "propertyNames": {
+            "enum": ["github", "google", "oidc"]
+          }
+        },
+        "oauth_only": {
+          "description": "Disables password login. OAuth and token based API access remain accepted. In multiple user mode, a token must belong to a user.",
+          "type": "boolean",
+          "default": false
+        },
+        "metrics": {
+          "description": "Exposes Prometheus metrics at /metrics under the configured base URL. Uses token authentication when configured and requires an administrator in multiple user mode. See Monitoring for setup and metric definitions.",
+          "type": "boolean",
+          "default": false
+        },
+        "expose_version": {
+          "description": "Includes the running Nogon version in the public /api/config response without authentication. Disabled by default. See Monitoring for setup.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "indexer": {
+      "description": "Indexing settings.",
+      "properties": {
+        "detect_languages": {
+          "description": "Enables automatic language detection for newly processed documents. Existing documents remain searchable; reindex to apply the setting to them.",
+          "type": "boolean",
+          "default": true
+        },
+        "keep_stopwords": {
+          "description": "Keeps common words such as for and your searchable. Changing this setting requires reindexing.",
+          "type": "boolean",
+          "default": false
+        },
+        "directories": {
+          "description": "List of local directories to index. See Local Directory Indexing below.",
+          "items": {
+            "description": "Local directory to index.",
+            "properties": {
+              "path": {
+                "description": "Directory path to index. Paths beginning with ~/ are expanded to the home directory.",
+                "type": "string"
+              },
+              "label": {
+                "description": "Label applied automatically to every file indexed from this directory.",
+                "type": "string"
+              },
+              "filetypes": {
+                "description": "Only indexes files with these extensions, without the dot. For example: [\"txt\", \"md\"].",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "patterns": {
+                "description": "Only indexes filenames matching at least one glob pattern. For example: [\"doc_*\", \"README*\"].",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "excludes": {
+                "description": "Skips filenames matching any listed glob pattern. For example: [\"*secret*\", \"*.tmp\"].",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_hidden": {
+                "description": "Includes hidden files, hidden directories, and common dependency or cache directories. Explicit excludes still apply.",
+                "type": "boolean"
+              },
+              "delete_on_remove": {
+                "description": "Automatically removes a file from the index when it is deleted or renamed.",
+                "type": "boolean"
+              },
+              "user": {
+                "description": "Username that owns files in this directory. Leave it empty for global access.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": ["path"]
+          },
+          "type": "array"
+        },
+        "max_file_size_mb": {
+          "description": "Maximum file size in megabytes to index. Larger files are skipped.",
+          "type": "integer",
+          "default": 1
+        },
+        "languages": {
+          "description": "Limits automatic detection to at least two distinct supported languages. Regional codes and aliases count as the same language. Leave empty to consider all supported languages. A shorter list can reduce memory use, but content in other languages may be misidentified.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "bg",
+              "ca",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "eu",
+              "fa",
+              "fi",
+              "fr",
+              "ga",
+              "hi",
+              "hr",
+              "hu",
+              "hy",
+              "id",
+              "it",
+              "ja",
+              "ko",
+              "nb",
+              "nl",
+              "pl",
+              "pt",
+              "ro",
+              "ru",
+              "sv",
+              "tr",
+              "zh"
+            ]
+          },
+          "type": "array",
+          "minItems": 2
+        },
+        "language_detection_accuracy": {
+          "description": "Use low (the default) to reduce memory use, or high to improve detection of short text at the cost of more memory. Very short or unclear text can remain unknown in either mode.",
+          "type": "string",
+          "enum": ["low", "high"],
+          "default": "low"
+        },
+        "pdf_parser": {
+          "description": "PDF text extraction settings.",
+          "properties": {
+            "command": {
+              "description": "Optional PDF parser executable. Reads PDF bytes from standard input and writes plain UTF 8 text to standard output. See File Types for setup and examples.",
+              "type": "string"
+            },
+            "args": {
+              "description": "Arguments passed literally to the PDF parser command. Requires pdf_parser.command. Each argument is a separate list entry.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "timeout": {
+              "description": "Maximum time in seconds for an external PDF parser command. Must be positive.",
+              "type": "integer",
+              "default": 30
+            },
+            "selected": {
+              "description": "Reader for future PDFs. Choose builtin, configured for the existing command, or a profile name. Editable in Instance settings.",
+              "type": "string",
+              "examples": ["builtin", "configured"]
+            },
+            "profiles": {
+              "description": "Named external PDF parsers offered in Instance settings. Start each name with a lowercase letter or digit. Names can also contain underscores and hyphens. The names builtin and configured are reserved.",
+              "additionalProperties": {
+                "description": "PDFParserCommand is an operator supplied executable and its literal arguments.",
+                "properties": {
+                  "command": {
+                    "description": "Executable used to extract PDF text.",
+                    "type": "string"
+                  },
+                  "args": {
+                    "description": "Literal arguments passed to the command.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object"
+              },
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "crawler": {
+      "description": "Crawler settings.",
+      "properties": {
+        "timeout": {
+          "description": "Request timeout in seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036,
+          "default": 5
+        },
+        "delay": {
+          "description": "Seconds to wait between requests to avoid overloading target servers.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036,
+          "default": 0
+        },
+        "backend": {
+          "description": "Scraping backend. Supported values are http, chromedp, and bidi.",
+          "type": "string",
+          "enum": ["http", "chromedp", "bidi"],
+          "default": "http"
+        },
+        "backend_options": {
+          "description": "Options for the selected backend. See Crawler Backend Options below.",
+          "type": "object",
+          "properties": {
+            "capture_delay": {
+              "description": "Seconds to wait after page load before capturing HTML for pages that rely on JavaScript rendering.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 86400,
+              "default": 0
+            },
+            "host": {
+              "description": "bidi backend: Hostname or IP address of the browser WebDriver BiDi endpoint.",
+              "type": "string",
+              "maxLength": 253,
+              "default": "127.0.0.1"
+            },
+            "port": {
+              "description": "bidi backend: Port of the browser WebDriver BiDi endpoint.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "default": 9222
+            },
+            "socket": {
+              "description": "bidi backend: Full WebSocket URL. When set, host and port are ignored.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "exec_path": {
+              "description": "chromedp backend: Path to the Chrome or Chromium binary.",
+              "type": "string"
+            }
+          }
+        },
+        "proxy": {
+          "description": "HTTP or SOCKS5 proxy URL used by every crawler backend.",
+          "type": "string",
+          "maxLength": 4096
+        },
+        "user_agent": {
+          "description": "Custom User Agent header sent with every request.",
+          "type": "string",
+          "maxLength": 4096
+        },
+        "headers": {
+          "description": "Extra HTTP headers sent with every request.",
+          "additionalProperties": {
+            "description": "Header value.",
+            "type": "string",
+            "maxLength": 16384
+          },
+          "type": "object",
+          "maxProperties": 128
+        },
+        "cookies": {
+          "description": "Cookies sent with every request. See Crawler Cookies below.",
+          "items": {
+            "description": "Cookie sent with crawler requests.",
+            "properties": {
+              "name": {
+                "description": "Cookie name.",
+                "type": "string",
+                "maxLength": 4096
+              },
+              "value": {
+                "description": "Cookie value.",
+                "type": "string",
+                "maxLength": 16384
+              },
+              "domain": {
+                "description": "Domain to which the cookie applies, such as example.com.",
+                "type": "string",
+                "maxLength": 4096
+              },
+              "path": {
+                "description": "Cookie path.",
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": ["name", "domain", "value"]
+          },
+          "type": "array",
+          "maxItems": 128
+        },
+        "no_robots": {
+          "description": "Disables robots.txt compliance during crawling.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "semantic_search": {
+      "description": "Optional vector similarity search settings.",
+      "properties": {
+        "enable": {
+          "description": "Enables semantic search. All other semantic search settings are ignored when this is disabled.",
+          "type": "boolean",
+          "default": false
+        },
+        "embedding_endpoint": {
+          "description": "URL of the OpenAI compatible embeddings endpoint. This URL is visible in settings. Put credentials in api_key or headers, not in the URL.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "default": "http://localhost:11434/v1/embeddings"
+        },
+        "embedding_model": {
+          "description": "Model name passed in each embedding request. It must match a model served by the endpoint.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "default": "qwen3-embedding:8b"
+        },
+        "embedding_timeout": {
+          "description": "Maximum seconds allowed for one embedding request. Values below one use the default of 300 seconds.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400,
+          "default": 300
+        },
+        "api_key": {
+          "description": "Optional API key sent as an Authorization bearer token. Hosted providers commonly require it.",
+          "type": "string",
+          "maxLength": 16384
+        },
+        "headers": {
+          "description": "Optional HTTP headers added to every embedding request for proxies or custom authentication.",
+          "additionalProperties": {
+            "description": "Header value.",
+            "type": "string",
+            "maxLength": 16384
+          },
+          "type": "object",
+          "maxProperties": 128
+        },
+        "dimensions": {
+          "description": "Requested vector dimensionality. The selected embedding model and endpoint must support this output size. Nogon limits PostgreSQL vector storage to 2000 dimensions.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000
+        },
+        "max_context_length": {
+          "description": "Approximate token budget for each embedding input. Nogon reserves five percent as headroom, giving the default a budget of 486 tokens, and also splits unusually long unbroken text. Models count tokens differently; endpoint rejections trigger another retry with smaller chunks.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 512
+        },
+        "chunk_overlap": {
+          "description": "Approximate token allowance shared between consecutive chunks while preserving structural boundaries.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 64
+        },
+        "max_embedding_batch_size": {
+          "description": "Maximum chunks sent in one request. Smaller batches keep local endpoints responsive and let long documents make incremental progress. Values below one use the default of eight.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096,
+          "default": 8
+        },
+        "query_prefix": {
+          "description": "Text prepended to every search query. Many embedding models use distinct query and document prefixes for better recall.",
+          "type": "string",
+          "maxLength": 4096,
+          "default": "query: "
+        },
+        "document_prefix": {
+          "description": "Text prepended to every document chunk. Set it according to the convention expected by the embedding model.",
+          "type": "string",
+          "maxLength": 4096
+        },
+        "similarity_threshold": {
+          "description": "Minimum cosine similarity required for a semantic chunk to be included in the results.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.1
+        },
+        "result_limit": {
+          "description": "Maximum number of semantic hits retrieved for each query.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        },
+        "semantic_weight": {
+          "description": "Default weight of semantic scores when ranking results. Zero ranks by keyword score. One ranks by semantic similarity.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.4
+        },
+        "max_embedding_concurrency": {
+          "description": "Maximum embedding workers and simultaneous indexing requests to the endpoint. Query requests have a separate limit. Values below one use the default of two.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "default": 2
+        },
+        "query_embedding_timeout": {
+          "description": "Maximum seconds allowed for query slot acquisition, the embedding request, and retries combined. On timeout, the search returns its keyword results. This does not bound keyword retrieval or vector lookup. Increase it for slow hardware or model startup. Values below one use the default of two seconds; an earlier caller deadline or embedding_timeout still applies.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400,
+          "default": 2
+        },
+        "max_query_embedding_concurrency": {
+          "description": "Maximum simultaneous query embedding requests, independent of indexing. Values below one use the default of one. Total endpoint concurrency can reach the sum of both limits. Separate slots bypass the local indexing queue but do not reserve capacity or priority on the embedding server.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "default": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hotkeys": {
+      "description": "Keyboard shortcuts.",
+      "properties": {
+        "web": {
+          "description": "Web interface keyboard shortcuts. Keys are key combinations, values are actions.",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "select_previous_result",
+              "select_next_result",
+              "focus_search_input",
+              "open_result",
+              "open_result_in_new_tab",
+              "open_query_in_search_engine",
+              "view_result_popup",
+              "autocomplete",
+              "show_hotkeys",
+              "delete_result"
+            ]
+          },
+          "type": "object",
+          "default": {
+            "/": "focus_search_input",
+            "?": "show_hotkeys",
+            "alt+d": "delete_result",
+            "alt+enter": "open_result_in_new_tab",
+            "alt+j": "select_next_result",
+            "alt+k": "select_previous_result",
+            "alt+o": "open_query_in_search_engine",
+            "alt+v": "view_result_popup",
+            "enter": "open_result",
+            "tab": "autocomplete"
+          },
+          "propertyNames": {
+            "pattern": "^((ctrl|alt|meta)\\+)?([a-z0-9/?]|enter|tab|arrow(up|down|right|left)|f[1-9]|f1[012])$"
+          }
+        },
+        "tui": {
+          "description": "TUI keyboard shortcuts. The loader accepts this key, but values from `tui.yaml` replace it. Put TUI settings in `tui.yaml`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "sensitive_content_patterns": {
+      "description": "Named regular expressions that block matching documents during subsequent indexing. Use lowercase names. Only listed patterns apply, including any defaults you retain. Existing documents are unchanged.",
+      "additionalProperties": {
+        "description": "Regular expression.",
+        "type": "string"
+      },
+      "type": "object",
+      "default": {
+        "aws_access_key": "(^|[\\s\"'])AKIA[0-9A-Z]{16}([\\s\"']|$)",
+        "aws_secret_key": "(?i)aws(.{0,20})?(secret)?(.{0,20})?['\"][0-9a-zA-Z\\/+]{40}['\"]",
+        "generic_private_key": "-----BEGIN ((RSA|EC|DSA) )?PRIVATE KEY-----",
+        "github_token": "(ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{36}",
+        "pgp_private_key": "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+        "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"
+      }
+    },
+    "extractors": {
+      "description": "Extractor enable switches and options described by the extractor registry.",
+      "additionalProperties": {
+        "description": "Extractor settings.",
+        "properties": {
+          "enable": {
+            "description": "Enable or disable the extractor. When omitted, the extractor uses its own default.",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "Extractor specific options.",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "type": "object"
+    },
+    "tui": {
+      "description": "TUI settings. The loader accepts this key, but values from `tui.yaml` replace it. Put TUI settings in `tui.yaml`.",
+      "type": "object",
+      "properties": {
+        "dark_theme": {
+          "type": "string"
+        },
+        "light_theme": {
+          "type": "string"
+        },
+        "color_scheme": {
+          "type": "string"
+        },
+        "themes_dir": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

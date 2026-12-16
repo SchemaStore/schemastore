@@ -2031,7 +2031,7 @@ async function printSimpleStatistics() {
 
       totalSchemas += 1
 
-      if (SchemaValidation.ajvNotStrictMode.includes(schemaName)) {
+      if (!SchemaValidation.ajvNotStrictMode.includes(schemaName)) {
         validatingInStrictMode += 1
       }
 
