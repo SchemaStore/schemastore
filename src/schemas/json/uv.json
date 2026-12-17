@@ -23,6 +23,17 @@
         "$ref": "#/definitions/TrustedHost"
       }
     },
+    "attestations": {
+      "description": "Control when to generate PEP 740 publish attestations.\n\nWith the `pypi-attestations` preview feature enabled, uv signs distributions by default\nwhen using trusted publishing on PyPI or TestPyPI. Use `always` to require signing, even\non other indexes, or `never` to upload only attestations that already exist.\n\nSigning sends the filename and digest to Sigstore's public instance and records the\nsigning identity and signature in its public transparency log.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Attestations"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "audit": {
       "anyOf": [
         {
@@ -56,7 +67,7 @@
       "type": ["string", "null"]
     },
     "cache-keys": {
-      "description": "The keys to consider when caching builds for the project.\n\nCache keys enable you to specify the files or directories that should trigger a rebuild when\nmodified. By default, uv will rebuild a project whenever the `pyproject.toml`, `setup.py`,\nor `setup.cfg` files in the project directory are modified, or if a `src` directory is\nadded or removed, i.e.:\n\n```toml\ncache-keys = [{ file = \"pyproject.toml\" }, { file = \"setup.py\" }, { file = \"setup.cfg\" }, { dir = \"src\" }]\n```\n\nAs an example: if a project uses dynamic metadata to read its dependencies from a\n`requirements.txt` file, you can specify `cache-keys = [{ file = \"requirements.txt\" }, { file = \"pyproject.toml\" }]`\nto ensure that the project is rebuilt whenever the `requirements.txt` file is modified (in\naddition to watching the `pyproject.toml`).\n\nGlobs are supported, following the syntax of the [`glob`](https://docs.rs/glob/0.3.1/glob/struct.Pattern.html)\ncrate. For example, to invalidate the cache whenever a `.toml` file in the project directory\nor any of its subdirectories is modified, you can specify `cache-keys = [{ file = \"**/*.toml\" }]`.\nNote that the use of globs can be expensive, as uv may need to walk the filesystem to\ndetermine whether any files have changed.\n\nCache keys can also include version control information. For example, if a project uses\n`setuptools_scm` to read its version from a Git commit, you can specify `cache-keys = [{ git = { commit = true }, { file = \"pyproject.toml\" }]`\nto include the current Git commit hash in the cache key (in addition to the\n`pyproject.toml`). Git tags are also supported via `cache-keys = [{ git = { commit = true, tags = true } }]`.\n\nCache keys can also include environment variables. For example, if a project relies on\n`MACOSX_DEPLOYMENT_TARGET` or other environment variables to determine its behavior, you can\nspecify `cache-keys = [{ env = \"MACOSX_DEPLOYMENT_TARGET\" }]` to invalidate the cache\nwhenever the environment variable changes.\n\nCache keys only affect the project defined by the `pyproject.toml` in which they're\nspecified (as opposed to, e.g., affecting all members in a workspace), and all paths and\nglobs are interpreted as relative to the project directory.",
+      "description": "The keys to consider when caching builds for the project.\n\nCache keys enable you to specify the files or directories that should trigger a rebuild when\nmodified. By default, uv will rebuild a project whenever the `pyproject.toml`, `setup.py`,\nor `setup.cfg` files in the project directory are modified, or if a `src` directory is\nadded or removed, i.e.:\n\n```toml\ncache-keys = [{ file = \"pyproject.toml\" }, { file = \"setup.py\" }, { file = \"setup.cfg\" }, { dir = \"src\" }]\n```\n\nAs an example: if a project uses dynamic metadata to read its dependencies from a\n`requirements.txt` file, you can specify `cache-keys = [{ file = \"requirements.txt\" }, { file = \"pyproject.toml\" }]`\nto ensure that the project is rebuilt whenever the `requirements.txt` file is modified (in\naddition to watching the `pyproject.toml`).\n\nGlobs are supported, following the syntax of the [`glob`](https://docs.rs/glob/0.3.1/glob/struct.Pattern.html)\ncrate. For example, to invalidate the cache whenever a `.toml` file in the project directory\nor any of its subdirectories is modified, you can specify `cache-keys = [{ file = \"**/*.toml\" }]`.\nNote that the use of globs can be expensive, as uv may need to walk the filesystem to\ndetermine whether any files have changed.\n\nCache keys can also include version control information. For example, if a project uses\n`setuptools_scm` to read its version from a Git commit, you can specify `cache-keys = [{ git = { commit = true } }, { file = \"pyproject.toml\" }]`\nto include the current Git commit hash in the cache key (in addition to the\n`pyproject.toml`). Git tags are also supported via `cache-keys = [{ git = { commit = true, tags = true } }]`.\n\nCache keys can also include environment variables. For example, if a project relies on\n`MACOSX_DEPLOYMENT_TARGET` or other environment variables to determine its behavior, you can\nspecify `cache-keys = [{ env = \"MACOSX_DEPLOYMENT_TARGET\" }]` to invalidate the cache\nwhenever the environment variable changes.\n\nCache keys only affect the project defined by the `pyproject.toml` in which they're\nspecified (as opposed to, e.g., affecting all members in a workspace), and all paths and\nglobs are interpreted as relative to the project directory.",
       "type": ["array", "null"],
       "items": {
         "$ref": "#/definitions/CacheKey"
@@ -348,7 +359,7 @@
       ]
     },
     "native-tls": {
-      "description": "Whether to load TLS certificates from the platform's native certificate store.\n\nBy default, uv uses bundled Mozilla root certificates. When enabled, this loads\ncertificates from the platform's native certificate store instead.\n\n(Deprecated: use `system-certs` instead.)",
+      "description": "Whether to load TLS certificates from the platform's native certificate store.\n\nSet [`tls-ca-store`](#tls-ca-store) to `\"system\"` in place of `native-tls = true`\nor `\"bundled\"` in place of `native-tls = false`.",
       "type": ["boolean", "null"],
       "deprecated": true
     },
@@ -474,11 +485,18 @@
         }
       ]
     },
+    "proxy-index": {
+      "description": "The proxy indexes to use when resolving and downloading packages.\n\n`proxy-for` selects the upstream index by name or Simple API URL. uv looks up packages\nat the proxy's `url` and downloads files under the proxy's `artifact-base-url`.\n\nIn lockfiles, uv records the upstream index URL. For package file URLs, uv replaces\nthe proxy's `artifact-base-url` with the upstream index's `artifact-base-url`.",
+      "type": ["array", "null"],
+      "items": {
+        "$ref": "#/definitions/ProxyIndex"
+      }
+    },
     "publish-url": {
       "description": "The URL for publishing packages to the Python package index (by default:\n<https://upload.pypi.org/legacy/>).",
       "anyOf": [
         {
-          "$ref": "#/definitions/DisplaySafeUrl"
+          "$ref": "#/definitions/SafeUrl"
         },
         {
           "type": "null"
@@ -579,8 +597,19 @@
       ]
     },
     "system-certs": {
-      "description": "Whether to load TLS certificates from the platform's native certificate store.\n\nBy default, uv uses bundled Mozilla root certificates. When enabled, this loads\ncertificates from the platform's native certificate store instead.",
+      "description": "Whether to load TLS certificates from the platform's native certificate store.\n\nEnabling this setting selects the same roots as setting [`tls-ca-store`](#tls-ca-store)\nto `\"system\"`. When disabled, uv uses the bundled Mozilla roots (`\"bundled\"`).",
       "type": ["boolean", "null"]
+    },
+    "tls-ca-store": {
+      "description": "The certificate authority (CA) stores to trust when verifying TLS certificates.\n\nUse `\"system\"` for the operating system's certificate store or `\"bundled\"` for\nthe Mozilla roots bundled with uv. To trust both, specify a list. Including\n`\"bundled\"` can restore trust in roots removed from the system store.\n\nWithin a single file, uv prefers `tls-ca-store` over [`system-certs`](#system-certs)\nand `system-certs` over the deprecated [`native-tls`](#native-tls).\n\nIf any file sets `tls-ca-store`, the highest-priority file that sets any of these\nthree options determines the entire selection. For example, `system-certs = true`\nor `native-tls = true` in the project's `uv.toml` overrides `tls-ca-store = \"bundled\"`\nin the user's `uv.toml`.\n\nIf no file sets `tls-ca-store`, `system-certs` takes precedence over `native-tls`\neven when `system-certs` comes from a lower-priority file.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TlsCaStoreOption"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "torch-backend": {
       "description": "The backend to use when fetching packages in the PyTorch ecosystem.\n\nWhen set, uv will ignore the configured index URLs for packages in the PyTorch ecosystem,\nand will instead use the defined backend.\n\nFor example, when set to `cpu`, uv will use the CPU-only PyTorch index; when set to `cu126`,\nuv will use the PyTorch index for CUDA 12.6.\n\nThe `auto` mode will attempt to detect the appropriate PyTorch index based on the currently\ninstalled CUDA drivers.\n\nThis setting is only respected by `uv pip` commands.\n\nThis option is in preview and may change in any future release.",
@@ -672,6 +701,26 @@
         }
       ]
     },
+    "Attestations": {
+      "description": "When to generate a PEP 740 publish attestation for each distribution.",
+      "oneOf": [
+        {
+          "description": "Sign when using trusted publishing on PyPI or TestPyPI.",
+          "type": "string",
+          "const": "automatic"
+        },
+        {
+          "description": "Require signing, including on other indexes. Fails without trusted publishing.",
+          "type": "string",
+          "const": "always"
+        },
+        {
+          "description": "Do not generate attestations. Matching attestation files are still uploaded.",
+          "type": "string",
+          "const": "never"
+        }
+      ]
+    },
     "AuditOptions": {
       "type": "object",
       "properties": {
@@ -697,7 +746,7 @@
           "description": "The vulnerability service URL to use for automatic malware checks.",
           "anyOf": [
             {
-              "$ref": "#/definitions/DisplaySafeUrl"
+              "$ref": "#/definitions/SafeUrl"
             },
             {
               "type": "null"
@@ -935,11 +984,6 @@
         }
       }
     },
-    "DisplaySafeUrl": {
-      "description": "A [`Url`] wrapper that redacts credentials and sensitive query parameters when displaying the URL.\n\n`DisplaySafeUrl` wraps the standard [`url::Url`] type, providing functionality to mask\nsecrets by default when the URL is displayed or logged. This helps prevent accidental\nexposure of sensitive information in logs and debug output.\n\n# Examples\n\n```\nuse uv_redacted::DisplaySafeUrl;\nuse std::str::FromStr;\n\n// Create a `DisplaySafeUrl` from a `&str`\nlet mut url = DisplaySafeUrl::parse(\"https://user:password@example.com\").unwrap();\n\n// Display will mask secrets\nassert_eq!(url.to_string(), \"https://user:****@example.com/\");\n\n// You can still access the username and password\nassert_eq!(url.username(), \"user\");\nassert_eq!(url.password(), Some(\"password\"));\n\n// And you can still update the username and password\nlet _ = url.set_username(\"new_user\");\nlet _ = url.set_password(Some(\"new_password\"));\nassert_eq!(url.username(), \"new_user\");\nassert_eq!(url.password(), Some(\"new_password\"));\n\n// It is also possible to remove the credentials entirely\nurl.remove_credentials();\nassert_eq!(url.username(), \"\");\nassert_eq!(url.password(), None);\n```",
-      "type": "string",
-      "format": "uri"
-    },
     "ExcludeDependency": {
       "description": "An exclusion, either global or scoped to a specific package version.",
       "anyOf": [
@@ -1059,6 +1103,17 @@
     "Index": {
       "type": "object",
       "properties": {
+        "artifact-base-url": {
+          "description": "The URL prefix from which this index serves package files.\n\nWhen this index is proxied, uv uses its `artifact-base-url` and the proxy's\n`artifact-base-url` to download packages without changing the URLs recorded in the\nlockfile.\n\nPyPI defaults to `https://files.pythonhosted.org/packages/`.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SafeUrl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "authenticate": {
           "description": "When uv should use authentication for requests to the index.\n\n```toml\n[[tool.uv.index]]\nname = \"my-index\"\nurl = \"https://<omitted>/simple\"\nauthenticate = \"always\"\n```",
           "allOf": [
@@ -1092,6 +1147,13 @@
               "$ref": "#/definitions/ExcludeNewerOverride"
             }
           ]
+        },
+        "exclude-newer-package": {
+          "description": "Package-specific cutoffs for distributions resolved from this index.\n\nFor each package, accepts the same date, timestamp, and duration values as the global\n`exclude-newer` setting. Set a package's value to `false` to disable `exclude-newer` for that\npackage on this index.\n\nThese override the index's `exclude-newer` value and the global cutoff. Top-level\n`exclude-newer-package` settings take precedence over these overrides.\n\nThis option is in preview and may change in any future release.\n\n```toml\n[[tool.uv.index]]\nname = \"internal\"\nurl = \"https://internal.example.com/simple\"\nexclude-newer = \"7 days\"\nexclude-newer-package = { example = false }\n```",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ExcludeNewerOverride"
+          }
         },
         "explicit": {
           "description": "Mark the index as explicit.\n\nExplicit indexes will _only_ be used when explicitly requested via a `[tool.uv.sources]`\ndefinition, as in:\n\n```toml\n[[tool.uv.index]]\nname = \"pytorch\"\nurl = \"https://download.pytorch.org/whl/cu130\"\nexplicit = true\n\n[tool.uv.sources]\ntorch = { index = \"pytorch\" }\n```",
@@ -1141,7 +1203,7 @@
           "description": "The URL of the upload endpoint.\n\nWhen using `uv publish --index <name>`, this URL is used for publishing.\n\nA configuration for the default index PyPI would look as follows:\n\n```toml\n[[tool.uv.index]]\nname = \"pypi\"\nurl = \"https://pypi.org/simple\"\npublish-url = \"https://upload.pypi.org/legacy/\"\n```",
           "anyOf": [
             {
-              "$ref": "#/definitions/DisplaySafeUrl"
+              "$ref": "#/definitions/SafeUrl"
             },
             {
               "type": "null"
@@ -1895,6 +1957,7 @@
             "lockfile-format-check",
             "lockfile-normalization",
             "lock-without-metadata",
+            "reject-dynamic-version-exact",
             "index-by-name",
             "artifact-hash-filtering",
             "content-addressed-cache",
@@ -1905,7 +1968,11 @@
             "minimum-libc-version",
             "build-dependency-check",
             "build-lazy-imports",
-            "build-dependency-hashes"
+            "build-dependency-hashes",
+            "wheel-variants",
+            "http2-keep-alive",
+            "proxy-index",
+            "pypi-attestations"
           ]
         },
         {
@@ -1926,6 +1993,72 @@
           }
         }
       ]
+    },
+    "ProxyIndex": {
+      "description": "A proxy for a package index.",
+      "type": "object",
+      "properties": {
+        "artifact-base-url": {
+          "description": "The URL prefix under which the proxy serves package files.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SafeUrl"
+            }
+          ]
+        },
+        "authenticate": {
+          "description": "When to authenticate requests to the proxy's Simple API.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AuthPolicy"
+            }
+          ],
+          "default": "auto"
+        },
+        "cache-control": {
+          "description": "Cache control headers for the proxy's Simple API and package files.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IndexCacheControl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ignore-error-codes": {
+          "description": "HTTP status codes to ignore when querying the proxy.",
+          "type": ["array", "null"],
+          "items": {
+            "$ref": "#/definitions/StatusCode"
+          }
+        },
+        "name": {
+          "description": "The proxy's name, used for credential lookup.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IndexName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proxy-for": {
+          "description": "The upstream index's name or Simple API URL.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The proxy's Simple API endpoint.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/IndexUrl"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["url", "proxy-for", "artifact-base-url"]
     },
     "ProxyUrl": {
       "description": "A proxy URL (e.g., `http://proxy.example.com:8080`).",
@@ -2006,6 +2139,11 @@
           "const": "lowest-direct"
         }
       ]
+    },
+    "SafeUrl": {
+      "description": "A URL.",
+      "type": "string",
+      "format": "uri"
     },
     "SchemaConflictItem": {
       "description": "A single item in a conflicting set.\n\nEach item is a pair of an (optional) package and a corresponding extra or group name for that\npackage.",
@@ -2088,7 +2226,7 @@
               "description": "The repository URL (without the `git+` prefix).",
               "allOf": [
                 {
-                  "$ref": "#/definitions/DisplaySafeUrl"
+                  "$ref": "#/definitions/SafeUrl"
                 }
               ]
             },
@@ -2180,7 +2318,7 @@
               ]
             },
             "url": {
-              "$ref": "#/definitions/DisplaySafeUrl"
+              "$ref": "#/definitions/SafeUrl"
             }
           },
           "additionalProperties": false,
@@ -2748,6 +2886,11 @@
           "const": "wasm32-pyodide2025"
         },
         {
+          "description": "A wasm32 target using the `pyemscripten_2026_0` platform. Meant for use with Python 3.14.\nSee <https://pyodide.org/en/stable/development/abi/314.html>",
+          "type": "string",
+          "const": "wasm32-pyemscripten_2026_0"
+        },
+        {
           "description": "An ARM64 target for iOS device\n\nBy default, iOS 13.0 is used, but respects the `IPHONEOS_DEPLOYMENT_TARGET`\nenvironment variable if set.",
           "type": "string",
           "const": "arm64-apple-ios"
@@ -2761,6 +2904,35 @@
           "description": "An `x86_64` target for iOS simulator\n\nBy default, iOS 13.0 is used, but respects the `IPHONEOS_DEPLOYMENT_TARGET`\nenvironment variable if set.",
           "type": "string",
           "const": "x86_64-apple-ios-simulator"
+        }
+      ]
+    },
+    "TlsCaStore": {
+      "description": "A CA store used to verify TLS certificates.",
+      "oneOf": [
+        {
+          "description": "The operating system's certificate store.",
+          "type": "string",
+          "const": "system"
+        },
+        {
+          "description": "Mozilla roots bundled with uv.",
+          "type": "string",
+          "const": "bundled"
+        }
+      ]
+    },
+    "TlsCaStoreOption": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TlsCaStore"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TlsCaStore"
+          },
+          "minItems": 1
         }
       ]
     },
