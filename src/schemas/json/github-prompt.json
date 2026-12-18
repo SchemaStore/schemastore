@@ -27,16 +27,27 @@
       "additionalProperties": true,
       "properties": {
         "temperature": {
-          "type": "number"
+          "type": "number",
+          "description": "Sampling temperature"
         },
-        "top_p": {
-          "type": "number"
+        "topP": {
+          "type": "number",
+          "description": "Nucleus sampling probability"
         },
-        "max_tokens": {
+        "maxTokens": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "Maximum number of tokens to generate"
         }
       }
+    },
+    "responseFormat": {
+      "description": "Format of the model response. json_schema requires jsonSchema.",
+      "enum": ["text", "json_object", "json_schema"]
+    },
+    "jsonSchema": {
+      "type": "string",
+      "description": "JSON schema for the response, written as a JSON string (for example with a YAML block scalar). Used when responseFormat is json_schema."
     },
     "messages": {
       "type": "array",
@@ -100,10 +111,78 @@
                 "type": "string"
               }
             }
+          },
+          "llm": {
+            "type": "object",
+            "description": "Evaluator that asks a model to grade the response",
+            "additionalProperties": true,
+            "required": ["modelId", "prompt", "choices"],
+            "properties": {
+              "modelId": {
+                "type": "string",
+                "description": "Model that grades the response"
+              },
+              "prompt": {
+                "type": "string",
+                "description": "Grading prompt; can use {{input}}, {{expected}} and {{completion}}"
+              },
+              "choices": {
+                "type": "array",
+                "description": "Possible grades and their scores",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "required": ["choice", "score"],
+                  "properties": {
+                    "choice": {
+                      "type": "string"
+                    },
+                    "score": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "systemPrompt": {
+                "type": "string",
+                "description": "System prompt for the grading model"
+              }
+            }
+          },
+          "uses": {
+            "type": "string",
+            "description": "Built-in evaluator to use",
+            "examples": [
+              "github/similarity",
+              "github/coherence",
+              "github/fluency",
+              "github/relevance",
+              "github/groundedness"
+            ]
           }
         }
       }
     }
   },
-  "required": ["messages"]
+  "required": ["messages"],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "responseFormat": {
+            "const": "json_schema"
+          }
+        },
+        "required": ["responseFormat"]
+      },
+      "then": {
+        "properties": {
+          "jsonSchema": {
+            "type": "string"
+          }
+        },
+        "required": ["jsonSchema"]
+      }
+    }
+  ]
 }
