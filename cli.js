@@ -1298,6 +1298,21 @@ async function assertFileSystemIsValid() {
       for (const testDir of await fs.readdir(rootTestDir)) {
         if (isIgnoredFile(testDir)) continue
 
+        // Don't cross-check test directories that only have ignored
+        // files. This is useful for when there's leftover text editor
+        // swap/backup files from working on multiple new schemas on
+        // separate branches.
+        let hasNonIgnoredTestFiles = false
+        for (const testDirFile of await fs.readdir(
+          path.join(rootTestDir, testDir),
+        )) {
+          if (!isIgnoredFile(testDirFile)) {
+            hasNonIgnoredTestFiles = true
+            break
+          }
+        }
+        if (!hasNonIgnoredTestFiles) continue
+
         const schemaPath = path.join(SchemaDir, testDir + '.json')
         if (!(await exists(schemaPath))) {
           printErrorAndExit(new Error(), [
