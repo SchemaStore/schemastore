@@ -575,7 +575,7 @@ Finally, validate your changes. See [How to Validate a JSON Schema](#how-to-vali
 
 ### How to add a JSON Schema that's self-hosted/remote/external
 
-You may wish to serve a schema from `https://www.schemastore.org/<schemaName>.json`, but keep the content of the schema file at a place you control (not this repository).
+Registering a remote schema adds a link to the catalog. It does not create a copy at `https://www.schemastore.org/<schemaName>.json`. To reference the schema in a document's `$schema` field, use the exact `url` from the catalog entry.
 
 See [this PR](https://github.com/SchemaStore/schemastore/pull/1211/files) as an example. Simply register your schema in the [schema catalog](src/api/json/catalog.json), with the `url` field pointing to your schema file:
 
