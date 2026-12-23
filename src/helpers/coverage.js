@@ -52,13 +52,14 @@ function collectPropertyValues(data, propName) {
  * Path format: "config.type", "items[].name", "root.*", etc.
  * @param {unknown} data - test data to search
  * @param {string} path - schema path like "config.type"
+ * @param {{includeNull?: boolean}} [options]
  * @returns {unknown[]}
  */
 // Known limitation: paths emitted by walkProperties for patternProperties
 // (e.g. "foo[regexPattern]") are not resolved here. Only plain segments,
 // array traversal ([]), and wildcard (*) are supported. Regex segment
 // matching is deferred to v2.
-function collectValuesByPath(data, path) {
+function collectValuesByPath(data, path, { includeNull = false } = {}) {
   const values = []
 
   // For $defs paths (e.g. "#$defs/hookCommand.shell"), path-based traversal
@@ -75,7 +76,11 @@ function collectValuesByPath(data, path) {
         return
       }
       for (const [key, val] of Object.entries(current)) {
-        if (key === propName && val !== undefined && val !== null) {
+        if (
+          key === propName &&
+          val !== undefined &&
+          (includeNull || val !== null)
+        ) {
           values.push(val)
         }
         if (typeof val === 'object' && val !== null) {
@@ -109,7 +114,7 @@ function collectValuesByPath(data, path) {
 
   function traverse(current, remaining) {
     if (remaining.length === 0) {
-      if (current !== undefined && current !== null) {
+      if (current !== undefined && (includeNull || current !== null)) {
         values.push(current)
       }
       return
@@ -460,7 +465,7 @@ export function checkEnumCoverage(schema, positiveTests, negativeTests) {
     const testValues = []
     const testedFiles = []
     for (const [fname, data] of positiveTests) {
-      const vals = collectValuesByPath(data, ePath)
+      const vals = collectValuesByPath(data, ePath, { includeNull: true })
       if (vals.length > 0) {
         testedFiles.push(fname)
         testValues.push(...vals)
@@ -479,7 +484,7 @@ export function checkEnumCoverage(schema, positiveTests, negativeTests) {
     // Negative coverage
     const negValues = []
     for (const data of negativeTests.values()) {
-      negValues.push(...collectValuesByPath(data, ePath))
+      negValues.push(...collectValuesByPath(data, ePath, { includeNull: true }))
     }
     const hasInvalid = negValues.some((v) => !values.includes(v))
     if (!hasInvalid && negativeTests.size > 0) {

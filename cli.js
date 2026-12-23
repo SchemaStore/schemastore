@@ -200,6 +200,11 @@ function isIgnoredFile(/** @type {string} */ file) {
   )
 }
 
+async function hasTestFiles(/** @type {string} */ testDir) {
+  const entries = await fs.readdir(testDir, { withFileTypes: true })
+  return entries.some((entry) => entry.isFile() && !isIgnoredFile(entry.name))
+}
+
 async function forEachCatalogUrl(
   /** @type {((arg0: string) => (void | Promise<void>))} */ fn,
 ) {
@@ -1302,16 +1307,7 @@ async function assertFileSystemIsValid() {
         // files. This is useful for when there's leftover text editor
         // swap/backup files from working on multiple new schemas on
         // separate branches.
-        let hasNonIgnoredTestFiles = false
-        for (const testDirFile of await fs.readdir(
-          path.join(rootTestDir, testDir),
-        )) {
-          if (!isIgnoredFile(testDirFile)) {
-            hasNonIgnoredTestFiles = true
-            break
-          }
-        }
-        if (!hasNonIgnoredTestFiles) continue
+        if (!(await hasTestFiles(path.join(rootTestDir, testDir)))) continue
 
         const schemaPath = path.join(SchemaDir, testDir + '.json')
         if (!(await exists(schemaPath))) {
@@ -2050,11 +2046,18 @@ async function printSimpleStatistics() {
         validatingInStrictMode += 1
       }
 
-      if (FoldersPositiveTest.includes(schemaName.replace('.json', ''))) {
+      const schemaId = schemaName.replace('.json', '')
+      if (
+        FoldersPositiveTest.includes(schemaId) &&
+        (await hasTestFiles(path.join(TestPositiveDir, schemaId)))
+      ) {
         totalPositiveTests += 1
       }
 
-      if (FoldersNegativeTest.includes(schemaName.replace('.json', ''))) {
+      if (
+        FoldersNegativeTest.includes(schemaId) &&
+        (await hasTestFiles(path.join(TestNegativeDir, schemaId)))
+      ) {
         totalNegativeTests += 1
       }
     }

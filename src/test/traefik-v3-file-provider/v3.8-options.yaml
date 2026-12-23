@@ -1,0 +1,146 @@
+# yaml-language-server: $schema=../../schemas/json/traefik-v3-file-provider.json
+http:
+  routers:
+    # A parent router has no service (multi-layer routing).
+    api-parent:
+      rule: PathPrefix(`/api`)
+      priority: -1
+      entryPoints:
+        - websecure
+      middlewares:
+        - tap
+      tls: {}
+      observability:
+        accessLogs: false
+        metrics: true
+        tracing: true
+        traceVerbosity: detailed
+      respondingTimeouts:
+        readTimeout: 30s
+        writeTimeout: 60
+    api-admin:
+      rule: HeaderRegexp(`X-User-Role`, `admin`)
+      service: app
+      parentRefs:
+        - api-parent
+  services:
+    app:
+      highestRandomWeight:
+        healthCheck: {}
+        services:
+          - name: appv1
+            weight: 3
+          - name: appv2
+    appv1:
+      middlewares:
+        - buffering
+      loadBalancer:
+        strategy: leasttime
+        servers:
+          - url: http://private-ip-server-1/
+        healthCheck:
+          path: /status
+        passiveHealthCheck:
+          failureWindow: 3s
+          maxFailedAttempts: 3
+    appv2:
+      failover:
+        service: appv1
+        fallback: mirrored
+        errors:
+          status:
+            - 500-504
+          maxRequestBodyBytes: 1048576
+    mirrored:
+      mirroring:
+        service: appv1
+        mirrorBody: true
+        streamBody: true
+        mirrors:
+          - name: appv1
+            percent: 10
+  middlewares:
+    buffering:
+      buffering:
+        disableRequestBuffer: true
+        disableResponseBuffer: true
+    errors:
+      errors:
+        status:
+          - 500-599
+        statusRewrites:
+          '418': 404
+          500-502: 503
+        service: app
+        query: /{originalStatus}.html
+        errorRequestHeaders:
+          - X-Request-Id
+    allowlist:
+      ipAllowList:
+        sourceRange:
+          - 2001:db8::/32
+        ipStrategy:
+          ipv6Subnet: 64
+    ratelimit:
+      rateLimit:
+        average: 100
+        burst: 200
+        redis:
+          endpoints:
+            - redis-primary.example.com:6379
+            - redis-replica.example.com:6379
+          username: ratelimit-user
+          db: 2
+          poolSize: 50
+          minIdleConns: 10
+          maxActiveConns: 200
+          readTimeout: 3s
+          writeTimeout: 3s
+          dialTimeout: 5s
+          tls:
+            ca: /etc/ssl/redis-ca.crt
+            cert: /etc/ssl/redis-client.crt
+            key: /etc/ssl/redis-client.key
+            insecureSkipVerify: false
+    retry:
+      retry:
+        attempts: 4
+        initialInterval: 100ms
+        timeout: 10s
+        maxRequestBodyBytes: 1048576
+        status:
+          - '503'
+          - 520-524
+        disableRetryOnNetworkError: true
+        retryNonIdempotentMethod: true
+    tap:
+      tap:
+        request:
+          service: audit-requests
+          path: /records/requests
+          recordBody: true
+          maxRecordBodySize: 4096
+          rejectOnRecordError: true
+          timeout: 5s
+        response:
+          service: audit-responses
+          requestHeaders:
+            - X-Request-Id
+tcp:
+  services:
+    redis:
+      weighted:
+        healthCheck: {}
+        services:
+          - name: redis-1
+            weight: 1
+    redis-1:
+      loadBalancer:
+        servers:
+          - address: xx.xx.xx.xx:6379
+        healthCheck:
+          send: PING
+          expect: PONG
+          interval: 10s
+          unhealthyInterval: 5s
+          timeout: 3s
