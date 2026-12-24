@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=../../schemas/json/prometheus-alertmanager.json
+route:
+  receiver: chat
+receivers:
+  - name: chat
+    labels:
+      team: platform
+    mattermost_configs:
+      - webhook_url: https://mattermost.example.com/hooks/abc
+        channel: town-square
+        title: '{{ .CommonLabels.alertname }}'
+        fields:
+          - title: Cluster
+            value: '{{ .CommonLabels.cluster }}'
+            short: true
+        props:
+          card: Runbook
+        priority:
+          priority: urgent
+          requested_ack: true
+    slack_configs:
+      - app_token_file: /etc/alertmanager/slack-token
+        app_url: https://slack.com/api/chat.postMessage
+        channel: '#alerts'
+        message_text: '{{ .CommonLabels.alertname }}'
+        post_updates_to_thread: true
+        timeout: 10s
+        update_message: true
+    rocketchat_configs:
+      - channel: alerts
+        link_names: true
+        message_text: '{{ .CommonLabels.alertname }}'
+        http_config:
+          proxy_url: http://proxy.example.com:3128
+    telegram_configs:
+      - bot_token_file: /etc/alertmanager/telegram
+        chat_id_file: /etc/alertmanager/telegram-chat
+        timeout: 10s
+    discord_configs:
+      - webhook_url: https://discord.com/api/webhooks/1/abc
+        color: orange
+    wechat_configs:
+      - api_secret_file: /etc/alertmanager/wechat
+        http_config:
+          follow_redirects: false
+  - name: on-call
+    email_configs:
+      - to: on-call@example.com
+        auth_secret_file: /etc/alertmanager/smtp-secret
+        force_implicit_tls: true
+        threading:
+          enabled: true
+          thread_by_date: none
+    incidentio_configs:
+      - url: https://api.incident.io/v2/alert_events/alertmanager/abc
+        alert_source_token_file: /etc/alertmanager/incidentio
+        max_alerts: 10
+        metadata:
+          team: platform
+        timeout: 10s
+    jira_configs:
+      - api_type: cloud
+        project: OPS
+        issue_type: Bug
+        summary:
+          template: '{{ .CommonLabels.alertname }}'
+          enable_update: false
+        description: '{{ .CommonAnnotations.description }}'
+    pagerduty_configs:
+      - routing_key_file: /etc/alertmanager/pagerduty
+        timeout: 10s
+    pushover_configs:
+      - user_key_file: /etc/alertmanager/pushover-user
+        token_file: /etc/alertmanager/pushover-token
+        html: true
+        url_title: Runbook
+    sns_configs:
+      - topic_arn: arn:aws:sns:us-east-2:123456789012:alerts
+        use_aws_http_client: true
+    victorops_configs:
+      - routing_key: platform
+        custom_fields:
+          cluster: '{{ .CommonLabels.cluster }}'
+    webhook_configs:
+      - url: https://gotify.example.com/message
+        payload:
+          title: '{{ .CommonLabels.alertname }}'
+          extras:
+            client::display:
+              contentType: text/markdown

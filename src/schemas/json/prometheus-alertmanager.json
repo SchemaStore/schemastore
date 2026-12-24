@@ -27,13 +27,25 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "ca": {
+          "type": "string",
+          "description": "Text of the CA certificate. It is mutually exclusive with `ca_file`"
+        },
         "ca_file": {
           "type": "string",
           "description": "CA certificate to validate the server certificate with"
         },
+        "cert": {
+          "type": "string",
+          "description": "Text of the client certificate. It is mutually exclusive with `cert_file`"
+        },
         "cert_file": {
           "type": "string",
           "description": "Certificate file for client cert authentication to the server"
+        },
+        "key": {
+          "type": "string",
+          "description": "Text of the client key. It is mutually exclusive with `key_file`"
         },
         "key_file": {
           "type": "string",
@@ -131,6 +143,9 @@
             "username": {
               "type": "string"
             },
+            "username_file": {
+              "type": "string"
+            },
             "password": {
               "type": "string"
             },
@@ -201,34 +216,8 @@
           "description": "Configures the TLS settings"
         },
         "http_headers": {
-          "type": "object",
-          "description": "Custom HTTP headers to be sent along with each request. Headers that are set by Prometheus itself can't be overwritten",
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "values": {
-                "type": "array",
-                "description": "Header values",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "secrets": {
-                "type": "array",
-                "description": "Headers values. Hidden in configuration page",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "files": {
-                "type": "array",
-                "description": "Files to read header values from",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
+          "$ref": "#/definitions/http_headers",
+          "description": "Custom HTTP headers to be sent along with each request. Headers that are set by Prometheus itself can't be overwritten"
         }
       }
     },
@@ -318,6 +307,13 @@
           "items": {
             "$ref": "#/definitions/route"
           }
+        },
+        "labels": {
+          "type": "object",
+          "description": "Labels that are attached to the route and made available to notification templates via the `routeLabels` template function. They are merged from parent to child routes and do not affect how alerts are grouped. The values may be templates",
+          "additionalProperties": {
+            "$ref": "#/definitions/labelvalue"
+          }
         }
       }
     },
@@ -334,6 +330,13 @@
         "name": {
           "type": "string",
           "description": "The unique name of the receiver"
+        },
+        "labels": {
+          "type": "object",
+          "description": "Labels attached to this receiver for querying and filtering",
+          "additionalProperties": {
+            "$ref": "#/definitions/labelvalue"
+          }
         },
         "discord_configs": {
           "type": "array",
@@ -368,6 +371,11 @@
                 "type": "string",
                 "default": "{{ template \"discord.default.content\" . }}",
                 "description": "Message content template. Limited to 2000 characters"
+              },
+              "color": {
+                "type": "string",
+                "default": "{{ template \"discord.default.color\" . }}",
+                "description": "Embed color template. Renders to red, green, grey, yellow, orange, blue, purple or '#RRGGBB', ignoring case"
               },
               "username": {
                 "type": "string",
@@ -425,6 +433,9 @@
               "auth_secret": {
                 "type": "string"
               },
+              "auth_secret_file": {
+                "type": "string"
+              },
               "auth_identity": {
                 "type": "string"
               },
@@ -435,6 +446,10 @@
               "tls_config": {
                 "$ref": "#/definitions/tls_config",
                 "description": "TLS configuration"
+              },
+              "force_implicit_tls": {
+                "type": "boolean",
+                "description": "Whether to force the use of implicit TLS (direct TLS connection). If not set, it is detected from the port"
               },
               "html": {
                 "type": "string",
@@ -451,6 +466,280 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "threading": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Email threading configuration",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether to enable threading, which makes alert notifications in the same alert group show up in the same email thread"
+                  },
+                  "thread_by_date": {
+                    "enum": ["daily", "none"],
+                    "default": "daily",
+                    "description": "What granularity of the current date to thread by"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "incidentio_configs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "send_resolved": {
+                "type": "boolean",
+                "default": true,
+                "description": "Whether to notify about resolved alerts"
+              },
+              "url": {
+                "type": "string",
+                "description": "The URL to send the incident.io alert to. url and url_file are mutually exclusive"
+              },
+              "url_file": {
+                "type": "string",
+                "description": "The URL to send the incident.io alert to. url and url_file are mutually exclusive"
+              },
+              "alert_source_token": {
+                "type": "string",
+                "description": "The token used to authenticate with incident.io. alert_source_token and alert_source_token_file are mutually exclusive"
+              },
+              "alert_source_token_file": {
+                "type": "string",
+                "description": "The token used to authenticate with incident.io. alert_source_token and alert_source_token_file are mutually exclusive"
+              },
+              "max_alerts": {
+                "type": "integer",
+                "default": 0,
+                "minimum": 0,
+                "description": "The maximum number of alerts to be sent per incident.io message. 0 allows an unlimited number of alerts"
+              },
+              "timeout": {
+                "$ref": "#/definitions/duration",
+                "description": "The maximum time allowed to invoke incident.io. 0s does not impose a timeout",
+                "default": "0s"
+              },
+              "metadata": {
+                "type": "object",
+                "description": "A set of arbitrary key/value pairs to include with alerts. The values may be templates",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "http_config": {
+                "$ref": "#/definitions/http_config",
+                "description": "The HTTP client's configuration"
+              }
+            }
+          }
+        },
+        "mattermost_configs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "send_resolved": {
+                "type": "boolean",
+                "default": true,
+                "description": "Whether to notify about resolved alerts"
+              },
+              "webhook_url": {
+                "type": "string",
+                "description": "The Mattermost webhook URL. webhook_url and webhook_url_file are mutually exclusive"
+              },
+              "webhook_url_file": {
+                "type": "string",
+                "description": "The Mattermost webhook URL. webhook_url and webhook_url_file are mutually exclusive"
+              },
+              "channel": {
+                "type": "string",
+                "description": "Overrides the channel the message posts in. Use the channel's name and not the display name, e.g. use town-square, not Town Square"
+              },
+              "username": {
+                "type": "string",
+                "description": "Overrides the username the message posts as"
+              },
+              "icon_url": {
+                "type": "string",
+                "description": "Overrides the profile picture the message posts with"
+              },
+              "icon_emoji": {
+                "type": "string",
+                "description": "Overrides the profile picture and the icon_url parameter"
+              },
+              "fallback": {
+                "type": "string",
+                "default": "{{ template \"mattermost.default.fallback\" . }}"
+              },
+              "color": {
+                "type": "string",
+                "default": "{{ template \"mattermost.default.color\" . }}"
+              },
+              "pretext": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "default": "{{ template \"mattermost.default.text\" . }}"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "author_link": {
+                "type": "string"
+              },
+              "author_icon": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "default": "{{ template \"mattermost.default.title\" . }}"
+              },
+              "title_link": {
+                "type": "string",
+                "default": "{{ template \"mattermost.default.titlelink\" . }}"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "short": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "thumb_url": {
+                "type": "string"
+              },
+              "footer": {
+                "type": "string"
+              },
+              "footer_icon": {
+                "type": "string"
+              },
+              "image_url": {
+                "type": "string"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fallback": {
+                      "type": "string"
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "pretext": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "author_name": {
+                      "type": "string"
+                    },
+                    "author_link": {
+                      "type": "string"
+                    },
+                    "author_icon": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "title_link": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "short": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "thumb_url": {
+                      "type": "string"
+                    },
+                    "footer": {
+                      "type": "string"
+                    },
+                    "footer_icon": {
+                      "type": "string"
+                    },
+                    "image_url": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "DEPRECATED. Use the top-level fields instead"
+              },
+              "type": {
+                "type": "string",
+                "description": "The type of the post"
+              },
+              "props": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "card": {
+                    "type": "string",
+                    "description": "Markdown text that is displayed in the side panel after a user selects the info icon next to the post"
+                  }
+                }
+              },
+              "priority": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "priority": {
+                    "type": "string",
+                    "description": "Adds a label to the message: urgent, important or standard"
+                  },
+                  "requested_ack": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether the message requires an acknowledgment from the users"
+                  },
+                  "persistent_notifications": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether recipients receive a persistent notification every five minutes until they acknowledge the message"
+                  }
+                }
+              },
+              "http_config": {
+                "$ref": "#/definitions/http_config",
+                "description": "The HTTP client's configuration"
               }
             }
           }
@@ -547,19 +836,64 @@
                 "type": "string",
                 "description": "The URL to send API requests to. The full API path must be included. Example: https://company.atlassian.net/rest/api/2/"
               },
+              "api_type": {
+                "enum": ["auto", "cloud", "datacenter"],
+                "default": "auto",
+                "description": "The API type to use for search requests"
+              },
               "project": {
                 "type": "string",
                 "description": "The project key where issues are created"
               },
               "summary": {
-                "type": "string",
-                "default": "{{ template \"jira.default.summary\" . }}",
-                "description": "Issue summary template"
+                "description": "Issue summary template",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "default": "{{ template \"jira.default.summary\" . }}"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "template": {
+                        "type": "string",
+                        "default": "{{ template \"jira.default.summary\" . }}",
+                        "description": "Template for the issue summary"
+                      },
+                      "enable_update": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "If set to false, the summary will not be updated when updating an existing issue"
+                      }
+                    }
+                  }
+                ]
               },
               "description": {
-                "type": "string",
-                "default": "{{ template \"jira.default.description\" . }}",
-                "description": "Issue description template"
+                "description": "Issue description template",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "default": "{{ template \"jira.default.description\" . }}"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "template": {
+                        "type": "string",
+                        "default": "{{ template \"jira.default.description\" . }}",
+                        "description": "Template for the issue description"
+                      },
+                      "enable_update": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "If set to false, the description will not be updated when updating an existing issue"
+                      }
+                    }
+                  }
+                ]
               },
               "labels": {
                 "type": "array",
@@ -835,6 +1169,11 @@
               "http_config": {
                 "$ref": "#/definitions/http_config",
                 "description": "The HTTP client's configuration"
+              },
+              "timeout": {
+                "$ref": "#/definitions/duration",
+                "description": "The maximum time to wait for a PagerDuty request to complete, before failing the request and allowing it to be retried. The default value of 0s indicates that no timeout should be applied. NOTE: This will have no effect if set higher than the group_interval",
+                "default": "0s"
               }
             }
           }
@@ -881,6 +1220,10 @@
                 "default": "{{ template \"pushover.default.url\" . }}",
                 "description": "A supplementary URL shown alongside the message"
               },
+              "url_title": {
+                "type": "string",
+                "description": "A title for the supplementary URL"
+              },
               "device": {
                 "type": "string",
                 "description": "Optional device to send notification to, see https://pushover.net/api#device"
@@ -907,6 +1250,16 @@
               "ttl": {
                 "$ref": "#/definitions/duration",
                 "description": "Optional time to live (TTL) to use for notification, see https://pushover.net/api#ttl"
+              },
+              "html": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to format the message as HTML, see https://pushover.net/api#html. html and monospace are mutually exclusive"
+              },
+              "monospace": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to format the message as monospace, see https://pushover.net/api#html. html and monospace are mutually exclusive"
               },
               "http_config": {
                 "$ref": "#/definitions/http_config",
@@ -960,6 +1313,10 @@
                 "type": "string",
                 "default": "{{ template \"rocketchat.default.iconurl\" . }}"
               },
+              "message_text": {
+                "type": "string",
+                "description": "Top-level message text, shown above the attachment and used in desktop and push notifications"
+              },
               "text": {
                 "type": "string",
                 "default": "{{ template \"rocketchat.default.text\" . }}"
@@ -997,7 +1354,8 @@
                 "type": "string"
               },
               "link_names": {
-                "type": "string"
+                "type": "boolean",
+                "default": false
               },
               "short_fields": {
                 "type": "boolean",
@@ -1024,6 +1382,10 @@
                     }
                   }
                 }
+              },
+              "http_config": {
+                "$ref": "#/definitions/http_config",
+                "description": "The HTTP client's configuration"
               }
             }
           }
@@ -1045,6 +1407,18 @@
               "api_url_file": {
                 "type": "string"
               },
+              "app_token": {
+                "type": "string",
+                "description": "Slack App token for OAuth authentication. Mutually exclusive with api_url and api_url_file"
+              },
+              "app_token_file": {
+                "type": "string",
+                "description": "Slack App token for OAuth authentication. Mutually exclusive with api_url and api_url_file"
+              },
+              "app_url": {
+                "type": "string",
+                "description": "The Slack App URL. Required when using app_token authentication"
+              },
               "channel": {
                 "type": "string"
               },
@@ -1057,6 +1431,10 @@
               "link_names": {
                 "type": "boolean",
                 "default": false
+              },
+              "message_text": {
+                "type": "string",
+                "description": "The text content of the Slack message, sent as the top-level `text` field"
               },
               "username": {
                 "type": "string",
@@ -1179,6 +1557,21 @@
               "http_config": {
                 "$ref": "#/definitions/http_config",
                 "description": "The HTTP client's configuration"
+              },
+              "timeout": {
+                "$ref": "#/definitions/duration",
+                "description": "The maximum time to wait for a Slack request to complete, before failing the request and allowing it to be retried. The default value of 0s indicates that no timeout should be applied. NOTE: This will have no effect if set higher than the group_interval",
+                "default": "0s"
+              },
+              "update_message": {
+                "type": "boolean",
+                "default": false,
+                "description": "Update existing Slack messages instead of creating new ones on alert state change. Webhook URLs do not support updates"
+              },
+              "post_updates_to_thread": {
+                "type": "boolean",
+                "default": false,
+                "description": "Post subsequent notifications for an alert group as replies in the thread of the initial message. Webhook URLs do not support threads"
               }
             }
           }
@@ -1255,6 +1648,11 @@
               "http_config": {
                 "$ref": "#/definitions/http_config",
                 "description": "The HTTP client's configuration"
+              },
+              "use_aws_http_client": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to use the HTTP client of the AWS SDK. Most `http_config` options are ignored then"
               }
             }
           }
@@ -1286,6 +1684,10 @@
                 "type": "integer",
                 "description": "ID of the chat where to send the messages"
               },
+              "chat_id_file": {
+                "type": "string",
+                "description": "Read the chat ID from a file. It is mutually exclusive with `chat_id`"
+              },
               "message_thread_id": {
                 "type": "integer",
                 "description": "Optional ID of the message thread where to send the messages"
@@ -1308,6 +1710,11 @@
               "http_config": {
                 "$ref": "#/definitions/http_config",
                 "description": "The HTTP client's configuration"
+              },
+              "timeout": {
+                "$ref": "#/definitions/duration",
+                "description": "The maximum time to wait for a Telegram request to complete, before failing the request and allowing it to be retried. The default value of 0s indicates that no timeout should be applied. NOTE: This will have no effect if set higher than the group_interval",
+                "default": "0s"
               }
             }
           }
@@ -1358,6 +1765,13 @@
                 "type": "string",
                 "default": "{{ template \"victorops.default.monitoring_tool\" . }}",
                 "description": "The monitoring tool the state message is from"
+              },
+              "custom_fields": {
+                "type": "object",
+                "description": "Custom fields sent with the notification",
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "http_config": {
                 "$ref": "#/definitions/http_config",
@@ -1429,6 +1843,9 @@
                 "$ref": "#/definitions/duration",
                 "default": "0s",
                 "description": "The maximum time to wait for a webhook request to complete, before failing the request and allowing it to be retried. The default value of 0s indicates that no timeout should be applied. NOTE: This will have no effect if set higher than the group_interval."
+              },
+              "payload": {
+                "description": "Custom payload to be sent to the webhook endpoint. The strings in it are templates"
               }
             }
           }
@@ -1447,6 +1864,10 @@
               "api_secret": {
                 "type": "string",
                 "description": "The API key to use when talking to the WeChat API"
+              },
+              "api_secret_file": {
+                "type": "string",
+                "description": "Read the API key to use when talking to the WeChat API from a file"
               },
               "api_url": {
                 "type": "string",
@@ -1479,6 +1900,10 @@
               "to_tag": {
                 "type": "string",
                 "default": "{{ template \"wechat.default.to_tag\" . }}"
+              },
+              "http_config": {
+                "$ref": "#/definitions/http_config",
+                "description": "The HTTP client's configuration"
               }
             }
           }
@@ -1489,6 +1914,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the inhibition rule"
+        },
         "target_match": {
           "type": "object",
           "additionalProperties": {
@@ -1598,6 +2027,80 @@
           "type": "string"
         }
       }
+    },
+    "tracing_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "client_type": {
+          "enum": ["http", "grpc"],
+          "default": "grpc",
+          "description": "The tracing client type"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "The tracing endpoint"
+        },
+        "sampling_fraction": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The sampling fraction"
+        },
+        "insecure": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to disable TLS"
+        },
+        "tls_config": {
+          "$ref": "#/definitions/tls_config",
+          "description": "Configures the TLS settings"
+        },
+        "headers": {
+          "$ref": "#/definitions/http_headers",
+          "description": "Custom HTTP headers to be sent with the traces"
+        },
+        "compression": {
+          "enum": ["gzip", ""],
+          "description": "The tracing compression"
+        },
+        "timeout": {
+          "$ref": "#/definitions/duration",
+          "description": "The tracing timeout",
+          "default": "0s"
+        }
+      },
+      "required": ["endpoint"]
+    },
+    "http_headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "description": "Header values",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secrets": {
+            "type": "array",
+            "description": "Headers values. Hidden in configuration page",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "description": "Files to read header values from",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   },
   "anyOf": [
@@ -1637,6 +2140,9 @@
             "smtp_auth_secret": {
               "type": "string"
             },
+            "smtp_auth_secret_file": {
+              "type": "string"
+            },
             "smtp_require_tls": {
               "type": "boolean",
               "description": "The default SMTP TLS requirement",
@@ -1646,6 +2152,10 @@
               "$ref": "#/definitions/tls_config",
               "description": "The default TLS configuration for SMTP receivers"
             },
+            "smtp_force_implicit_tls": {
+              "type": "boolean",
+              "description": "Force implicit TLS regardless of the SMTP port"
+            },
             "jira_api_url": {
               "type": "string"
             },
@@ -1653,6 +2163,15 @@
               "type": "string"
             },
             "slack_api_url_file": {
+              "type": "string"
+            },
+            "slack_app_token": {
+              "type": "string"
+            },
+            "slack_app_token_file": {
+              "type": "string"
+            },
+            "slack_app_url": {
               "type": "string"
             },
             "victorops_api_key": {
@@ -1702,6 +2221,9 @@
             "wechat_api_secret": {
               "type": "string"
             },
+            "wechat_api_secret_file": {
+              "type": "string"
+            },
             "wechat_api_corp_id": {
               "type": "string"
             },
@@ -1709,9 +2231,23 @@
               "type": "string",
               "default": "https://api.telegram.org"
             },
+            "telegram_bot_token": {
+              "type": "string",
+              "description": "The default Telegram bot token. It is mutually exclusive with `telegram_bot_token_file`"
+            },
+            "telegram_bot_token_file": {
+              "type": "string",
+              "description": "Read the default Telegram bot token from a file. It is mutually exclusive with `telegram_bot_token`"
+            },
             "webex_api_url": {
               "type": "string",
               "default": "https://webexapis.com/v1/messages"
+            },
+            "mattermost_webhook_url": {
+              "type": "string"
+            },
+            "mattermost_webhook_url_file": {
+              "type": "string"
             },
             "http_config": {
               "$ref": "#/definitions/http_config",
@@ -1785,6 +2321,73 @@
               "type": "null"
             }
           ]
+        },
+        "tracing": {
+          "$ref": "#/definitions/tracing_config",
+          "description": "Configures distributed tracing for Alertmanager"
+        },
+        "event_recorder": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Captures significant Alertmanager events and ships them to one or more outputs. Requires `--enable-feature=event-recorder`\nhttps://prometheus.io/docs/alerting/latest/configuration/#event_recorder_config",
+          "properties": {
+            "file_outputs": {
+              "type": "array",
+              "description": "Outputs that write each event as a JSON line to a file",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Name used to identify this output in metrics and logs"
+                  }
+                }
+              }
+            },
+            "webhook_outputs": {
+              "type": "array",
+              "description": "Outputs that send events to an HTTP endpoint",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Name used to identify this output in metrics and logs"
+                  }
+                }
+              }
+            },
+            "kafka_outputs": {
+              "type": "array",
+              "description": "Outputs that produce events to a Kafka topic",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Name used to identify this output in metrics and logs"
+                  }
+                }
+              }
+            },
+            "stdout_outputs": {
+              "type": "array",
+              "description": "Outputs that write each event as a JSON line to stdout",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Name used to identify this output in metrics and logs"
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
