@@ -121,6 +121,30 @@
         "role_arn": {
           "description": "AWS Role ARN, an alternative to using AWS API keys.",
           "type": ["string", "null"]
+        },
+        "external_id": {
+          "description": "AWS External ID used when assuming a role. Can only be used with `role_arn`.",
+          "type": ["string", "null"]
+        },
+        "session_name": {
+          "description": "Session name used when assuming a role. Can only be used with `role_arn`.",
+          "type": ["string", "null"]
+        },
+        "tags": {
+          "description": "STS session tags used for cost allocation when assuming a role. Can only be used with `role_arn`.",
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "service_name": {
+          "description": "AWS service name used to scope the SigV4 signing, for example `aps` for Amazon Managed Service for Prometheus.",
+          "type": ["string", "null"]
+        },
+        "use_fips_sts_endpoint": {
+          "description": "Defines the FIPS mode for the AWS STS endpoint.",
+          "type": ["boolean", "null"],
+          "default": false
         }
       },
       "additionalProperties": false
@@ -130,8 +154,9 @@
       "type": ["object", "null"],
       "properties": {
         "cloud": {
-          "type": "string",
-          "const": ["AzurePublic", "AzureChina", "AzureGovernment"],
+          "description": "The Azure Cloud.",
+          "type": ["string", "null"],
+          "enum": ["AzurePublic", "AzureChina", "AzureGovernment", null],
           "default": "AzurePublic"
         },
         "managed_identity": {
@@ -510,13 +535,25 @@
           "$ref": "#/definitions/filepath",
           "description": "CA certificate to validate API server certificate with."
         },
+        "ca": {
+          "description": "Text of the CA certificate. It is mutually exclusive with `ca_file`.",
+          "type": ["string", "null"]
+        },
         "cert_file": {
           "$ref": "#/definitions/filepath",
           "description": "Certificate file for client cert authentication to the server."
         },
+        "cert": {
+          "description": "Text of the client certificate. It is mutually exclusive with `cert_file`.",
+          "type": ["string", "null"]
+        },
         "key_file": {
           "$ref": "#/definitions/filepath",
           "description": "Key file for client cert authentication to the server."
+        },
+        "key": {
+          "description": "Text of the client key. It is mutually exclusive with `key_file`.",
+          "type": ["string", "null"]
         },
         "server_name": {
           "description": "ServerName extension to indicate the name of the server.",
@@ -525,9 +562,59 @@
         "insecure_skip_verify": {
           "description": "Disable validation of the server certificate.",
           "type": ["boolean", "null"]
+        },
+        "min_version": {
+          "description": "Minimum acceptable TLS version. If unset, the Go default is used, which is TLS 1.2.",
+          "type": ["string", "null"],
+          "enum": ["TLS10", "TLS11", "TLS12", "TLS13", null]
+        },
+        "max_version": {
+          "description": "Maximum acceptable TLS version. If unset, the Go default is used, which is TLS 1.3.",
+          "type": ["string", "null"],
+          "enum": ["TLS10", "TLS11", "TLS12", "TLS13", null]
         }
       },
       "additionalProperties": false
+    },
+    "proxy_connect_header": {
+      "description": "Headers to send to proxies during CONNECT requests.",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": ["array", "null"],
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "http_headers": {
+      "description": "Custom HTTP headers to be sent along with each request. Headers that are set by Prometheus itself can't be overwritten.",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "properties": {
+          "values": {
+            "description": "Header values.",
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "secrets": {
+            "description": "Header values that are hidden in the configuration page.",
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "description": "Files to read header values from.",
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/definitions/filepath"
+            }
+          }
+        }
+      }
     },
     "scheme": {
       "type": ["string", "null"],
@@ -1086,6 +1173,22 @@
             "type": "string",
             "format": "uri-reference"
           },
+          "protobuf_message": {
+            "description": "Protobuf message to use when writing to the remote write endpoint.\nhttps://prometheus.io/docs/specs/prw/remote_write_spec_2_0/",
+            "type": ["string", "null"],
+            "enum": [
+              "prometheus.WriteRequest",
+              "io.prometheus.write.v2.Request",
+              null
+            ],
+            "default": "prometheus.WriteRequest"
+          },
+          "mode": {
+            "description": "Remote-Write 2.0 mode to use when `protobuf_message` is `io.prometheus.write.v2.Request`. This is an experimental feature.",
+            "type": ["string", "null"],
+            "enum": ["none", "stateless", "stateless-st", null],
+            "default": "none"
+          },
           "remote_timeout": {
             "$ref": "#/definitions/duration",
             "description": "Timeout for requests to the remote write endpoint.",
@@ -1108,6 +1211,21 @@
           },
           "send_exemplars": {
             "description": "Enables sending of exemplars over remote write. Note that exemplar storage itself must be enabled for exemplars to be scraped in the first place.",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "send_native_histograms": {
+            "description": "Enables sending of native histograms, also known as sparse histograms, over remote write.",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "convert_nhcb_to_classic": {
+            "description": "Converts native histograms with custom buckets (NHCB) to classic histograms after applying `write_relabel_configs`. This is an experimental feature.",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "round_robin_dns": {
+            "description": "When enabled, remote write resolves the URL host name via DNS, chooses one of the IP addresses at random, and connects to it. This is an experimental feature.",
             "type": ["boolean", "null"],
             "default": false
           },
@@ -1144,10 +1262,30 @@
             "type": ["string", "null"],
             "format": "uri-reference"
           },
+          "no_proxy": {
+            "description": "Comma-separated list of IPs, CIDR ranges and domain names that should be excluded from proxying. IP and domain names can contain port numbers.",
+            "type": ["string", "null"]
+          },
+          "proxy_from_environment": {
+            "description": "Use the proxy URL indicated by environment variables (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, and their lowercase versions).",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "proxy_connect_header": {
+            "$ref": "#/definitions/proxy_connect_header"
+          },
           "follow_redirects": {
             "description": "Configure whether HTTP requests follow HTTP 3xx redirects.",
             "type": ["boolean", "null"],
             "default": true
+          },
+          "enable_http2": {
+            "description": "Whether to enable HTTP2.",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "http_headers": {
+            "$ref": "#/definitions/http_headers"
           },
           "queue_config": {
             "description": "Configures the queue used to write to remote storage.",
@@ -1197,6 +1335,13 @@
                 "$ref": "#/definitions/duration",
                 "description": "If set, any sample that is older than sample_age_limit will not be sent to the remote storage.",
                 "default": "0s"
+              },
+              "shard_by_labels": {
+                "description": "Label names used to assign series to shards instead of hashing by internal series reference ID. This is an experimental feature.",
+                "type": ["array", "null"],
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "additionalProperties": false
@@ -1269,6 +1414,11 @@
             "type": ["boolean", "null"],
             "default": false
           },
+          "filter_external_labels": {
+            "description": "Whether to use the external labels as selectors for the remote read endpoint.",
+            "type": ["boolean", "null"],
+            "default": true
+          },
           "basic_auth": {
             "$ref": "#/definitions/basic_auth"
           },
@@ -1292,10 +1442,30 @@
             "type": ["string", "null"],
             "format": "uri-reference"
           },
+          "no_proxy": {
+            "description": "Comma-separated list of IPs, CIDR ranges and domain names that should be excluded from proxying. IP and domain names can contain port numbers.",
+            "type": ["string", "null"]
+          },
+          "proxy_from_environment": {
+            "description": "Use the proxy URL indicated by environment variables (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, and their lowercase versions).",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "proxy_connect_header": {
+            "$ref": "#/definitions/proxy_connect_header"
+          },
           "follow_redirects": {
             "description": "Configure whether HTTP requests follow HTTP 3xx redirects.",
             "type": ["boolean", "null"],
             "default": true
+          },
+          "enable_http2": {
+            "description": "Whether to enable HTTP2.",
+            "type": ["boolean", "null"],
+            "default": true
+          },
+          "http_headers": {
+            "$ref": "#/definitions/http_headers"
           }
         },
         "allOf": [
@@ -1332,10 +1502,39 @@
             "$ref": "#/definitions/duration",
             "description": "Per-scrape timeout when scraping this job. Defaults to `global.scrape_timeout`."
           },
+          "scrape_protocols": {
+            "description": "The protocols to negotiate during a scrape with the client, in order of preference. Supported values are case sensitive.\nhttps://prometheus.io/docs/prometheus/latest/configuration/configuration/#configuration-file",
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "enum": [
+                "PrometheusProto",
+                "OpenMetricsText0.0.1",
+                "OpenMetricsText1.0.0",
+                "OpenMetricsText2.0.0",
+                "PrometheusText0.0.4",
+                "PrometheusText1.0.0"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
           "scrape_native_histograms": {
             "description": "Controls whether to scrape a target's native histograms.",
             "type": ["boolean", "null"],
             "default": false
+          },
+          "always_scrape_classic_histograms": {
+            "description": "Specifies whether to additionally scrape the classic parts of a histogram, even if it is also exposed with native parts or it is converted into a native histogram with custom buckets.",
+            "type": ["boolean", "null"]
+          },
+          "convert_classic_histograms_to_nhcb": {
+            "description": "Specifies whether to convert scraped classic histograms into native histograms with custom buckets.",
+            "type": ["boolean", "null"]
+          },
+          "extra_scrape_metrics": {
+            "description": "When enabled, Prometheus stores additional time series for this scrape job: scrape_timeout_seconds, scrape_sample_limit, and scrape_body_size_bytes. If not set, the global setting is used.",
+            "type": ["boolean", "null"]
           },
           "fallback_scrape_protocol": {
             "description": "Fallback protocol to use if a scrape returns blank, unparsable, or otherwise invalid Content-Type.",
@@ -1363,6 +1562,11 @@
             "type": ["boolean", "null"],
             "default": true
           },
+          "track_timestamps_staleness": {
+            "description": "Controls whether Prometheus tracks staleness of the metrics that have explicit timestamps present in scraped data.",
+            "type": ["boolean", "null"],
+            "default": false
+          },
           "scheme": {
             "$ref": "#/definitions/scheme",
             "description": "Configures the protocol scheme used for requests.",
@@ -1377,6 +1581,15 @@
                 "type": "string"
               }
             }
+          },
+          "enable_compression": {
+            "description": "Whether to request a compressed response from the scraped target.",
+            "type": ["boolean", "null"],
+            "default": true
+          },
+          "scrape_failure_log_file": {
+            "$ref": "#/definitions/filepath",
+            "description": "File to which scrape failures are logged. Reloading the configuration will reopen the file."
           },
           "basic_auth": {
             "$ref": "#/definitions/basic_auth"
@@ -1398,6 +1611,14 @@
             "type": ["boolean", "null"],
             "default": true
           },
+          "enable_http2": {
+            "description": "Whether to enable HTTP2.",
+            "type": ["boolean", "null"],
+            "default": true
+          },
+          "http_headers": {
+            "$ref": "#/definitions/http_headers"
+          },
           "tls_config": {
             "$ref": "#/definitions/tls_config",
             "description": "Configures the scrape request's TLS settings."
@@ -1406,6 +1627,18 @@
             "description": "Optional proxy URL.",
             "type": ["string", "null"],
             "format": "uri-reference"
+          },
+          "no_proxy": {
+            "description": "Comma-separated list of IPs, CIDR ranges and domain names that should be excluded from proxying. IP and domain names can contain port numbers.",
+            "type": ["string", "null"]
+          },
+          "proxy_from_environment": {
+            "description": "Use the proxy URL indicated by environment variables (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, and their lowercase versions).",
+            "type": ["boolean", "null"],
+            "default": false
+          },
+          "proxy_connect_header": {
+            "$ref": "#/definitions/proxy_connect_header"
           },
           "azure_sd_configs": {
             "$ref": "#/definitions/azure_sd_configs"
@@ -1518,6 +1751,34 @@
           "target_limit": {
             "description": "Per-scrape config limit on number of unique targets that will be accepted. If more than this number of targets are present after target relabeling, Prometheus will mark the targets as failed without scraping them. 0 means no limit.",
             "type": ["integer", "null"],
+            "default": 0
+          },
+          "keep_dropped_targets": {
+            "description": "Limit per scrape config on the number of targets dropped by relabeling that will be kept in memory. 0 means no limit.",
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "default": 0
+          },
+          "metric_name_validation_scheme": {
+            "description": "Specifies the validation scheme for metric and label names. Either blank or \"utf8\" for full UTF-8 support, or \"legacy\" for letters, numbers, colons, and underscores.",
+            "type": ["string", "null"],
+            "enum": ["", "utf8", "legacy", null]
+          },
+          "metric_name_escaping_scheme": {
+            "description": "Specifies the character escaping scheme that will be requested when scraping for metric and label names that do not conform to the legacy Prometheus character set. If left blank, defaults to \"allow-utf-8\" for the utf8 validation scheme, or \"underscores\" for the legacy validation scheme.",
+            "type": ["string", "null"],
+            "enum": ["", "allow-utf-8", "underscores", "dots", "values", null]
+          },
+          "native_histogram_bucket_limit": {
+            "description": "Limit on total number of positive and negative buckets allowed in a single native histogram. The resolution of a histogram with more buckets will be reduced until the number of buckets is within the limit. 0 means no limit.",
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "default": 0
+          },
+          "native_histogram_min_bucket_factor": {
+            "description": "Lower limit for the growth factor of one bucket to the next in each native histogram. The resolution of a histogram with a lower growth factor will be reduced as much as possible until it is within the limit.",
+            "type": ["number", "null"],
+            "minimum": 0,
             "default": 0
           }
         },
