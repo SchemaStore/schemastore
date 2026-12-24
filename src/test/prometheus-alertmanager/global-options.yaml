@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schemas/json/prometheus-alertmanager.json
+global:
+  mattermost_webhook_url_file: /etc/alertmanager/mattermost
+  slack_app_token_file: /etc/alertmanager/slack-token
+  slack_app_url: https://slack.com/api/chat.postMessage
+  smtp_auth_secret_file: /etc/alertmanager/smtp-secret
+  smtp_force_implicit_tls: true
+  telegram_bot_token_file: /etc/alertmanager/telegram
+  wechat_api_secret_file: /etc/alertmanager/wechat
+route:
+  receiver: team
+  labels:
+    reason: '{{ .GroupLabels.alertname }}'
+  routes:
+    - matchers:
+        - service="database"
+      labels:
+        reason: 'database {{ .GroupLabels.database }}'
+receivers:
+  - name: team
+inhibit_rules:
+  - name: critical-mutes-warning
+    source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: [alertname]
+tracing:
+  client_type: http
+  endpoint: localhost:4318
+  sampling_fraction: 0.5
+  insecure: true
+  compression: gzip
+  timeout: 5s
+  headers:
+    X-Scope-OrgID:
+      values: [monitoring]
+event_recorder:
+  file_outputs:
+    - name: archive
+      path: /var/log/alertmanager/events.jsonl
+  stdout_outputs:
+    - name: console
