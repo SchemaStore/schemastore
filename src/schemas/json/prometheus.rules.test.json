@@ -14,7 +14,6 @@
           "description": "Expanded labels and annotations of the expected alert. This also include the labels of the sample associated with the alert (same as what you see in `/alerts`, without series `__name__` and `alertname`)."
         }
       },
-      "required": ["exp_labels"],
       "type": "object"
     },
     "alert_test_case": {
@@ -45,6 +44,10 @@
           "type": "string",
           "minLength": 1,
           "pattern": "^([0-9]+y)?([0-9]+w)?([0-9]+d)?([0-9]+h)?([0-9]+m)?([0-9]+s)?([0-9]+ms)?$"
+        },
+        {
+          "description": "Zero needs no unit",
+          "enum": [0, "0"]
         },
         {
           "type": "null"
@@ -101,8 +104,13 @@
     },
     "sample": {
       "properties": {
+        "histogram": {
+          "description": "Expected native histogram of the PromQL expression, in the notation of the input series. `value` is ignored then.",
+          "type": "string",
+          "examples": ["{{schema:0 sum:3 count:2 buckets:[1 1]}}"]
+        },
         "labels": {
-          "description": "Labels of the sample in the usual series notation '<metric name>{<label name>=<label value>, ...}'",
+          "description": "Labels of the sample in the usual series notation '<metric name>{<label name>=<label value>, ...}'. Left out, the sample has no labels",
           "type": "string"
         },
         "value": {
@@ -110,8 +118,21 @@
           "type": "number"
         }
       },
-      "required": ["labels", "value"],
-      "type": "object"
+      "type": "object",
+      "anyOf": [
+        {
+          "properties": {
+            "value": true
+          },
+          "required": ["value"]
+        },
+        {
+          "properties": {
+            "histogram": true
+          },
+          "required": ["histogram"]
+        }
+      ]
     },
     "series": {
       "additionalProperties": false,
@@ -122,7 +143,14 @@
         },
         "values": {
           "description": "This uses expanded notation to project time series. There are also the special `_` and `stale` values to indicate missing or stale samples",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
         }
       },
       "required": ["series", "values"],
@@ -155,7 +183,7 @@
         },
         "interval": {
           "$ref": "#/definitions/duration",
-          "description": "The time elapsed from time=0s when the alerts have to be checked."
+          "description": "The time between two samples of the input series. Defaults to `evaluation_interval`."
         },
         "name": {
           "description": "Name of the test group",
@@ -167,9 +195,21 @@
             "$ref": "#/definitions/promql_test_case"
           },
           "type": "array"
+        },
+        "start_timestamp": {
+          "description": "Time of the first sample, as a Unix timestamp or in RFC 3339 format. `eval_time` is relative to it.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "default": 0,
+          "examples": ["2021-01-01T00:00:00Z", 1609459200]
         }
       },
-      "required": ["interval", "input_series"],
       "type": "object"
     }
   },
@@ -186,6 +226,11 @@
           "type": "null"
         }
       ]
+    },
+    "fuzzy_compare": {
+      "description": "Ignore differences in the last bit of the mantissa when comparing values",
+      "type": "boolean",
+      "default": false
     },
     "group_eval_order": {
       "description": "The order in which group names are listed below will be the order of evaluation of rule groups (at a given evaluation time).",
