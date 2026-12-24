@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schemas/json/prometheus-alertmanager.json
+route:
+  receiver: on-call
+  group_by: [alertname, service.name, k8s/cluster]
+
+inhibit_rules:
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname, service.name]
+
+receivers:
+  - name: on-call
+    opsgenie_configs:
+      - priority: P1
+      - priority: '{{ if eq .CommonLabels.severity "critical" }}P1{{ else }}P3{{ end }}'
+    pagerduty_configs:
+      - routing_key: example
+        details:
+          num_firing: '{{ .Alerts.Firing | len }}'
+          links:
+            dashboard: https://grafana.example.org
+            runbooks: [https://runbooks.example.org/database]
+    sns_configs:
+      - topic_arn: arn:aws:sns:us-east-2:123456789012:alerts
+        sigv4:
+          region: us-east-2
+          role_arn: arn:aws:iam::123456789012:role/alerts
+          external_id: example
