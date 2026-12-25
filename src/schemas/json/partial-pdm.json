@@ -232,7 +232,7 @@
     "package-source": {
       "type": "object",
       "description": "Package source",
-      "required": ["name", "url"],
+      "required": ["name"],
 
       "properties": {
         "name": {
@@ -241,7 +241,7 @@
         },
         "url": {
           "type": "string",
-          "description": "HTTP url for the package source"
+          "description": "HTTP url for the package source. Can be left out if the index is in the global PDM configuration"
         },
         "verify_ssl": {
           "type": "boolean",
@@ -318,6 +318,12 @@
         "$ref": "#/definitions/dev-dependency"
       },
       "examples": [["pytest>=7.4.3", "mypy>=1.7.1"]]
+    },
+    "exclude-newer": {
+      "type": "string",
+      "description": "A UTC date, an RFC 3339 timestamp, or a duration before now in days, hours or weeks",
+      "pattern": "^(\\d+[dhw]|\\d{4}-\\d{1,2}-\\d{1,2}([Tt].+)?)$",
+      "examples": ["7d", "12h", "2006-12-02", "2006-12-02T02:07:43Z"]
     }
   },
   "properties": {
@@ -407,6 +413,122 @@
           "x-taplo": {
             "links": {
               "key": "https://pdm-project.org/latest/usage/config/#override-the-resolved-package-versions"
+            }
+          }
+        },
+        "exclude-newer": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/exclude-newer"
+            }
+          ],
+          "description": "Ignore package files uploaded after this date",
+          "x-taplo": {
+            "links": {
+              "key": "https://pdm-project.org/latest/usage/lockfile/#exclude-packages-newer-than-specific-date"
+            }
+          }
+        },
+        "exclude-newer-override": {
+          "type": "object",
+          "description": "Values of `exclude-newer` for specific packages. `false` disables the cutoff for a package",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/exclude-newer"
+              },
+              {
+                "const": false
+              }
+            ]
+          },
+          "examples": [
+            {
+              "mypackage": false,
+              "anotherpackage": "3d"
+            }
+          ],
+          "x-taplo": {
+            "links": {
+              "key": "https://pdm-project.org/latest/usage/lockfile/#exclude-packages-newer-than-specific-date"
+            }
+          }
+        },
+        "lock_inputs": {
+          "type": "boolean",
+          "description": "Whether to check if the lock file is up to date from its recorded inputs instead of a content hash",
+          "default": false,
+          "x-taplo": {
+            "links": {
+              "key": "https://pdm-project.org/latest/usage/lockfile/#lock-file-freshness"
+            }
+          }
+        }
+      }
+    },
+    "lock": {
+      "type": "object",
+      "description": "Configuration of the lock file",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "Format of the lock file. Takes precedence over `pdm config lock.format`",
+          "enum": ["pdm", "pylock"],
+          "x-taplo": {
+            "links": {
+              "key": "https://pdm-project.org/latest/usage/lockfile/#change-lock-file-format"
+            }
+          }
+        },
+        "targets": {
+          "type": "array",
+          "description": "Environments to resolve and merge into the lock file",
+          "items": {
+            "type": "object",
+            "description": "An environment to lock for",
+            "additionalProperties": false,
+            "properties": {
+              "platform": {
+                "type": "string",
+                "description": "Platform specifier",
+                "examples": [
+                  "linux",
+                  "windows",
+                  "macos",
+                  "manylinux_2_17_x86_64"
+                ]
+              },
+              "requires-python": {
+                "type": "string",
+                "description": "Python version specifier. Defaults to `requires-python` of the project",
+                "examples": [">=3.10"]
+              },
+              "implementation": {
+                "type": "string",
+                "description": "Python implementation",
+                "examples": ["cpython", "pypy", "pyston"]
+              },
+              "gil-disabled": {
+                "type": "boolean",
+                "description": "Whether to lock for free-threaded Python",
+                "default": false
+              }
+            }
+          },
+          "examples": [
+            [
+              {
+                "platform": "windows"
+              },
+              {
+                "platform": "linux"
+              }
+            ]
+          ],
+          "x-taplo": {
+            "links": {
+              "key": "https://pdm-project.org/latest/usage/lock-targets/#specify-lock-targets-in-pyprojecttoml"
             }
           }
         }
@@ -846,6 +968,26 @@
     },
     "dockerize": {
       "$ref": "partial-pdm-dockerize.json"
+    },
+    "workspace": {
+      "type": "object",
+      "description": "Configuration of the workspace (experimental)",
+      "additionalProperties": false,
+      "properties": {
+        "members": {
+          "type": "array",
+          "description": "Paths or glob patterns of the member projects, relative to the root project",
+          "items": {
+            "type": "string"
+          },
+          "examples": [["packages/foo", "tools/*"]]
+        }
+      },
+      "x-taplo": {
+        "links": {
+          "key": "https://pdm-project.org/latest/usage/workspace/"
+        }
+      }
     }
   },
   "type": "object",
