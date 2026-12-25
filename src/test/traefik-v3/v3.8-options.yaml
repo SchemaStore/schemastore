@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=../../schemas/json/traefik-v3.json
+global:
+  aliasHeadersStrategy: reject
+  notAppendXForwardedFor: true
+core:
+  strictTLSOptions: true
+  strictHTTPServersTransport: true
+api:
+  dashboardName: Edge proxy
+ocsp:
+  responderOverrides:
+    http://ocsp.example.com: http://ocsp.internal.example.com
+entryPoints:
+  websecure:
+    address: ':443'
+    forwardedHeaders:
+      addXForwardedSchemeHeaders: true
+    http:
+      sanitizePath: false
+      maxHeaderValueCount: 200
+    http2:
+      maxDecoderHeaderTableSize: 4096
+      maxEncoderHeaderTableSize: 4096
+    observability:
+      traceVerbosity: detailed
+    transport:
+      respondingTimeouts:
+        # A duration without a unit is a number of seconds.
+        readTimeout: 60
+        idleTimeout: 3m
+providers:
+  precedence:
+    - kubernetescrd
+    - file
+  http:
+    endpoint: http://config.example.com/traefik
+    maxResponseBodySize: 1048576
+  kubernetesCRD:
+    crossProviderNamespaces:
+      - infra
+    defaultTLSResourcesNamespace: infra
+    safeNaming: true
+  kubernetesGateway:
+    qps: 50
+    burst: 100
+    gatewayClass: traefik
+    gateways:
+      - name: edge
+        namespace: infra
+    crossProviderNamespaces: []
+    retryMaxRequestBodyBytes: 2097152
+  kubernetesIngress:
+    crossProviderNamespaces:
+      - infra
+    reportNodeInternalIPs: true
+    strictPrefixMatching: true
+  kubernetesIngressNGINX:
+    controllerClass: k8s.io/ingress-nginx
+    defaultBackendService: infra/fallback
+    ipAllowListStrategy:
+      depth: 1
+      ipv6Subnet: 64
+    customHTTPErrors:
+      - '404'
+      - '503'
+    proxyBodySize: 1048576
+    proxyBufferSize: '8192'
+    proxyReadTimeout: 60
+    publishStatusAddress:
+      - 203.0.113.10
+    throttleDuration: 10s
+  knative:
+    namespaces:
+      - functions
+    publicEntrypoints:
+      - websecure
+    publicService:
+      name: traefik
+      namespace: infra
+serversTransport:
+  minVersion: VersionTLS12
+  maxVersion: VersionTLS13
+  cipherSuites:
+    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+  curvePreferences:
+    - X25519MLKEM768
+  forwardingTimeouts:
+    readTimeout: 30s
+    writeTimeout: 30
+tcpServersTransport:
+  tls:
+    minVersion: VersionTLS13
+certificatesResolvers:
+  default:
+    acme:
+      email: admin@example.com
+      certificateTimeout: 60
+      reusePrivateKey: false
+accessLog:
+  fields:
+    queryParameters:
+      defaultMode: drop
+metrics:
+  otlp:
+    resourceAttributes:
+      deployment.environment.name: production
+experimental:
+  knative: true
+  kubernetesIngressNGINX: true
+  defaultRuntimeVersion: v2
+  plugins:
+    example:
+      moduleName: github.com/traefik/plugindemo
+      version: v0.2.2
+      hash: 1f2e3d4c
+      settings:
+        useUnsafe: true
+        fileMapping: true
