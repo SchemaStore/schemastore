@@ -116,6 +116,28 @@
         "timeout": {
           "$ref": "#/definitions/timeout"
         },
+        "suite_load_timeout": {
+          "description": "How long compiling and loading a test suite may take.",
+          "oneOf": [
+            {
+              "enum": ["none"],
+              "title": "No timeout",
+              "description": "Indicates that loading suites should never time out."
+            },
+            {
+              "type": "string",
+              "title": "Exact timeout",
+              "description": "Exact timeout duration for loading a suite.",
+              "pattern": "^(?:[^a-df-zA-DF-Z\\s]+(?:[umUM][sS]|[dhmsDHMS])\\s?)+$",
+              "examples": ["1m", "30s", "1m 30s"]
+            }
+          ]
+        },
+        "ignore-timeouts": {
+          "type": "boolean",
+          "description": "This field disables all timeouts for all tests. This can be useful when debugging.",
+          "default": false
+        },
         "verbose_trace": {
           "type": "boolean",
           "title": "Remove internal stack frames",
@@ -137,17 +159,36 @@
           "$ref": "#/definitions/skip"
         },
         "retry": {
-          "type": "number",
-          "description": "This field controls how many times a test is retried upon failure."
+          "type": "integer",
+          "description": "This field controls how many times a test is retried upon failure.",
+          "minimum": 0
         },
         "test_on": {
           "type": "string",
           "examples": ["browser && !ie"]
         },
+        "allow_test_randomization": {
+          "type": "boolean",
+          "description": "This can be used to disable test randomization for certain tests, regardless of the --test-randomize-ordering-seed configuration.",
+          "default": true
+        },
+        "allow_duplicate_test_names": {
+          "type": "boolean",
+          "description": "This can be used to allow multiple tests in the same suite to have the same name.",
+          "default": false
+        },
         "tags": {
           "type": "object",
+          "description": "The tags that tests may use, and optionally the test configuration to apply to the tests with that tag.",
           "additionalProperties": {
-            "$ref": "#/definitions/_testConfigurationInner"
+            "anyOf": [
+              {
+                "$ref": "#/definitions/_testConfigurationInner"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "add_tags": {
@@ -160,7 +201,14 @@
         "on_platform": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/definitions/_testConfigurationInner"
+            "anyOf": [
+              {
+                "$ref": "#/definitions/_testConfigurationInner"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }
@@ -178,14 +226,28 @@
               "type": "object",
               "description": "A preset used in a test configuration can contain test configuration.",
               "additionalProperties": {
-                "$ref": "#/definitions/testConfiguration"
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/testConfiguration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "on_os": {
               "type": "object",
               "description": "Applies test options when a specific operating system is used",
               "additionalProperties": {
-                "$ref": "#/definitions/testConfiguration"
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/testConfiguration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -203,7 +265,9 @@
           "properties": {
             "include": {
               "type": "string",
-              "format": "uri"
+              "format": "uri-reference",
+              "description": "The (usually relative) file: URL of another configuration file to load.",
+              "examples": ["../dart_test_base.yaml"]
             },
             "paths": {
               "type": "array",
@@ -246,6 +310,21 @@
               },
               "default": ["vm"]
             },
+            "compilers": {
+              "description": "The compilers that tests should be compiled with by default.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "examples": [
+                  "dart2js",
+                  "dart2wasm",
+                  "exe",
+                  "kernel",
+                  "source",
+                  "chrome:dart2wasm"
+                ]
+              }
+            },
             "concurrency": {
               "type": "integer",
               "description": "The default number of test suites to run in parallel. This defaults to approximately half the number of processors on the current machine. Setting it to 1 will disable concurrency"
@@ -280,7 +359,14 @@
             "presets": {
               "type": "object",
               "additionalProperties": {
-                "$ref": "#/definitions/runnerConfiguration"
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/runnerConfiguration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "add_presets": {
@@ -294,7 +380,14 @@
               "type": "object",
               "description": "Applies test or runner options when a specific operating system is used",
               "additionalProperties": {
-                "$ref": "#/definitions/runnerConfiguration"
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/runnerConfiguration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "override_platforms": {
