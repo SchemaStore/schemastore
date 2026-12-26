@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://www.schemastore.org/mikrotik-mcp.json",
-  "$comment": "Derived from MikrotikConfigSchema (Zod input, draft-7) in https://github.com/mikrotik-mcp/mikrotik-mcp/blob/2cba17b1a6cfe143b44dc4792abadb6f15ff7a0c/src/config.ts. Resolved object defaults and host-specific paths are omitted. Supports structured configuration and legacy bare device maps. Voucher issuance requires token or tokenFrom, as checked by the runtime refinement.",
+  "$comment": "Derived from MikrotikConfigSchema (Zod input, draft-7) in https://github.com/mikrotik-mcp/mikrotik-mcp/blob/6c346fde9beba0e09db674b817421e3f4a421c37/src/config.ts. Resolved object defaults and host-specific paths are omitted. Supports structured configuration and legacy bare device maps. Voucher issuance requires token or tokenFrom, as checked by the runtime refinement.",
   "title": "MikroTik MCP configuration",
   "description": "Configuration for @usex/mikrotik-mcp. Use the structured devices form when including $schema or server settings.\nhttps://mikrotik-mcp.usestrict.dev/docs/guides/configuration",
   "type": "object",
@@ -518,6 +518,12 @@
         "approvals": {
           "type": "object",
           "properties": {
+            "persist": {
+              "type": "boolean"
+            },
+            "fourEyes": {
+              "type": "boolean"
+            },
             "enabled": {
               "default": false,
               "type": "boolean"
@@ -549,6 +555,94 @@
               }
             }
           }
+        },
+        "atlas": {
+          "type": "object",
+          "properties": {
+            "library": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "vault": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    },
+                    "group": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "secretRef": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^(?:env:[A-Za-z_][A-Za-z0-9_]*|file:.+|keyring:[A-Za-z0-9][A-Za-z0-9._@-]{0,63}\\/[A-Za-z0-9][A-Za-z0-9._@-]{0,63})$"
+                    }
+                  },
+                  "required": ["path", "group", "secretRef"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rotation": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "username": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][\\w.-]{0,63}$"
+                      },
+                      "host": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "hostKeySha256": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": ["username", "host", "hostKeySha256"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rotationDashboardPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "localApprovalKey": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         },
         "vouchers": {
           "type": "object",
@@ -632,6 +726,111 @@
             }
           },
           "required": ["dir"]
+        },
+        "veyr": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "queueSize": {
+              "default": 1024,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8192
+            },
+            "historySize": {
+              "default": 100000,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000000
+            },
+            "watermarkMs": {
+              "default": 3000,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60000
+            },
+            "evidenceTtlMs": {
+              "default": 30000,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 120000
+            },
+            "streamClients": {
+              "default": 8,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "sensors": {
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "domain": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,48}$"
+                  }
+                },
+                "required": ["device", "domain"],
+                "additionalProperties": false
+              }
+            },
+            "exporters": {
+              "maxItems": 128,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "address": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "ipv4",
+                        "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+                      },
+                      {
+                        "type": "string",
+                        "format": "ipv6",
+                        "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$"
+                      }
+                    ]
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 9
+                      },
+                      {
+                        "type": "number",
+                        "const": 10
+                      }
+                    ]
+                  },
+                  "domain": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "required": ["device", "address", "version", "domain"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
         },
         "flows": {
           "type": "object",
@@ -917,26 +1116,42 @@
               "properties": {
                 "profile": {
                   "default": "bge",
-                  "type": "string",
-                  "enum": [
-                    "mini",
-                    "mpnet",
-                    "bge",
-                    "english",
-                    "ollama",
-                    "openai"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "mini",
+                        "mpnet",
+                        "bge",
+                        "english",
+                        "ollama",
+                        "openai"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^custom:[a-f0-9]{64}$"
+                    }
                   ]
                 },
                 "toolProfile": {
                   "default": "bge",
-                  "type": "string",
-                  "enum": [
-                    "mini",
-                    "mpnet",
-                    "bge",
-                    "english",
-                    "ollama",
-                    "openai"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "mini",
+                        "mpnet",
+                        "bge",
+                        "english",
+                        "ollama",
+                        "openai"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^custom:[a-f0-9]{64}$"
+                    }
                   ]
                 },
                 "allowCloudMemory": {
@@ -963,7 +1178,7 @@
                   "maximum": 16
                 },
                 "workerLimit": {
-                  "default": 2,
+                  "default": 4,
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 4
@@ -1382,6 +1597,10 @@
         },
         "api": {
           "type": "boolean"
+        },
+        "vaultEntry": {
+          "type": "string",
+          "minLength": 1
         },
         "apiPort": {
           "type": "integer",
