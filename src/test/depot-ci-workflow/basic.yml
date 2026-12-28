@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../schemas/json/depot-ci-workflow.json
+name: CI
+run-name: CI for ${{ github.ref_name }}
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'src/**'
+  pull_request:
+    types: [opened, synchronize]
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      debug:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+env:
+  NODE_ENV: test
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Test
+    runs-on: depot-ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
+    environment: staging
+    timeout-minutes: 15
+    continue-on-error: false
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3]
+    services:
+      postgres:
+        image: postgres:17
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: version
+        name: Read version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        working-directory: app
+        env:
+          CI: true
+        timeout-minutes: 5
+        continue-on-error: true
+  deploy:
+    needs: [test]
+    uses: ./.depot/workflows/deploy.yml
+    with:
+      version: ${{ needs.test.outputs.version }}
+    secrets: inherit
