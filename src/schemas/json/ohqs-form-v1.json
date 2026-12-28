@@ -1,0 +1,286 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/ohqs-form-v1.json",
+  "title": "Open Home Quote Standard (OHQS) v1 Form",
+  "description": "Offline-first bilingual (English and Spanish) residential home-project scope form defined by the Open Home Quote Standard (OHQS v1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "pack_id",
+    "pack_version",
+    "license",
+    "job_mode",
+    "reviewed_on",
+    "trade",
+    "questions"
+  ],
+  "properties": {
+    "$schema": {
+      "description": "Optional JSON Schema URI for editor validation.",
+      "type": "string",
+      "format": "uri"
+    },
+    "schema_version": {
+      "description": "OHQS specification version (1.0).",
+      "const": "1.0"
+    },
+    "pack_id": {
+      "description": "Canonical trade and job-mode identifier, e.g. roof.replacement or water_heater.repair.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}\\.(repair|replacement|installation|renovation|maintenance)$"
+    },
+    "pack_version": {
+      "description": "Monotonic integer revision of this pack.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "license": {
+      "description": "Content license identifier for the bilingual scope prompts.",
+      "const": "CC-BY-4.0"
+    },
+    "job_mode": {
+      "description": "Canonical residential project job mode matching the pack_id suffix.",
+      "enum": [
+        "repair",
+        "replacement",
+        "installation",
+        "renovation",
+        "maintenance"
+      ]
+    },
+    "reviewed_on": {
+      "description": "ISO 8601 review date (YYYY-MM-DD).",
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "trade": {
+      "description": "Public trade classification metadata.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["public_slug"],
+      "properties": {
+        "public_slug": {
+          "description": "Lowercase hyphenated public trade slug.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "questions": {
+      "description": "Ordered list of bilingual scope questions.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "order", "priority", "label", "ask", "answer"],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/key",
+            "description": "Unique snake_case question identifier within the form."
+          },
+          "order": {
+            "description": "Strictly ascending display order integer.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "priority": {
+            "description": "Scope impact tier for bid comparison.",
+            "enum": ["changes_scope", "helps_compare", "nice_to_know"]
+          },
+          "label": {
+            "$ref": "#/definitions/bilingual",
+            "description": "Short bilingual field label."
+          },
+          "ask": {
+            "$ref": "#/definitions/bilingual",
+            "description": "Full bilingual homeowner prompt."
+          },
+          "answer": {
+            "description": "Answer input type, unknown-path flag, and optional bilingual choices.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "unsure_ok"],
+            "properties": {
+              "type": {
+                "description": "Input control kind.",
+                "enum": ["choice", "text", "measurement", "yes_no"]
+              },
+              "options": {
+                "description": "Paired bilingual options (required when type is choice; omitted otherwise).",
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/definitions/bilingual"
+                }
+              },
+              "unsure_ok": {
+                "description": "Every OHQS question supports an explicit Not sure / No estoy seguro answer path.",
+                "const": true
+              }
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "choice"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "options": true
+              },
+              "required": ["options"]
+            },
+            "else": {
+              "properties": {
+                "options": false
+              }
+            }
+          },
+          "when": {
+            "$ref": "#/definitions/when",
+            "description": "Optional conditional visibility rule referencing an earlier question."
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,47}$"
+    },
+    "bilingual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "es"],
+      "properties": {
+        "en": {
+          "description": "English text.",
+          "type": "string",
+          "minLength": 1
+        },
+        "es": {
+          "description": "Spanish text.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "when": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "any_of"],
+      "properties": {
+        "question": {
+          "$ref": "#/definitions/key",
+          "description": "Identifier of an earlier question in the same form."
+        },
+        "any_of": {
+          "description": "Whole-word trigger phrases matched against the earlier question answer.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "job_mode": {
+            "const": "repair"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "pattern": "\\.repair$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "job_mode": {
+            "const": "replacement"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "pattern": "\\.replacement$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "job_mode": {
+            "const": "installation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "pattern": "\\.installation$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "job_mode": {
+            "const": "renovation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "pattern": "\\.renovation$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "job_mode": {
+            "const": "maintenance"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "pattern": "\\.maintenance$"
+          }
+        }
+      }
+    }
+  ]
+}
