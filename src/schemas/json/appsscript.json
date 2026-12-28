@@ -5,10 +5,10 @@
     "homepageTrigger": {
       "title": "homepage trigger",
       "type": "object",
-      "description": "The Google Workspace add-on manifest configuration for homepage triggers",
+      "description": "The function that builds the homepage of the add-on",
       "properties": {
         "enabled": {
-          "description": "Whether or not homepage (non-contextual) cards are enabled in Calendar. Defaults to true",
+          "description": "Whether or not homepage (non-contextual) cards are enabled. Defaults to true",
           "type": "boolean"
         },
         "runFunction": {
@@ -16,6 +16,118 @@
           "type": "string"
         }
       }
+    },
+    "editorAddOn": {
+      "title": "editor add-on options",
+      "description": "Appearance and behavior of the add-on within an editor\nhttps://developers.google.com/apps-script/manifest/editor-addons",
+      "type": "object",
+      "properties": {
+        "homepageTrigger": {
+          "$ref": "#/definitions/homepageTrigger"
+        },
+        "onFileScopeGrantedTrigger": {
+          "title": "contextual trigger",
+          "description": "A configuration for a contextual trigger that fires when the user grants access to the current file",
+          "type": "object",
+          "properties": {
+            "runFunction": {
+              "description": "The name of the function to run. It must return an array of Card objects",
+              "type": "string"
+            }
+          }
+        },
+        "linkPreviewTriggers": {
+          "description": "Triggers for previewing links as smart chips",
+          "type": "array",
+          "items": {
+            "title": "link preview trigger",
+            "description": "A trigger that fires when a user types or pastes a matching link",
+            "type": "object",
+            "properties": {
+              "labelText": {
+                "description": "The text of an example smart chip that prompts users to preview the link",
+                "type": "string"
+              },
+              "localizedLabelText": {
+                "description": "Translations of labelText, by language (ISO 639) and optional country or region (ISO 3166), such as \"es\" or \"es-MX\"",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "logoUrl": {
+                "description": "The icon to display in the smart chip and the preview card. Defaults to the icon of the add-on",
+                "type": "string",
+                "format": "uri"
+              },
+              "patterns": {
+                "description": "The URL patterns that trigger the add-on to preview links",
+                "type": "array",
+                "items": {
+                  "title": "URL pattern",
+                  "description": "A URL pattern that triggers a link preview",
+                  "type": "object",
+                  "properties": {
+                    "hostPattern": {
+                      "description": "The domain of the URL pattern. To match all subdomains, use a wildcard asterisk (*)",
+                      "type": "string"
+                    },
+                    "pathPrefix": {
+                      "description": "The path that follows the domain. To match all URLs in the domain, leave it empty",
+                      "type": "string"
+                    }
+                  },
+                  "required": ["hostPattern"]
+                }
+              },
+              "runFunction": {
+                "description": "The name of the function to run. It must return a Card object",
+                "type": "string"
+              }
+            },
+            "required": ["labelText", "patterns", "runFunction"]
+          }
+        },
+        "createActionTriggers": {
+          "description": "Triggers for creating third-party resources from the @ menu",
+          "type": "array",
+          "items": {
+            "title": "create action trigger",
+            "description": "A trigger that fires when a user selects the add-on in the @ menu",
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "The unique ID of this extension point",
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z0-9-]+$"
+              },
+              "labelText": {
+                "description": "The text that appears in the @ menu",
+                "type": "string"
+              },
+              "localizedLabelText": {
+                "description": "Translations of labelText, by language (ISO 639) and optional country or region (ISO 3166), such as \"es\" or \"es-MX\"",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "logoUrl": {
+                "description": "The icon to display in the @ menu. Defaults to the icon of the add-on",
+                "type": "string",
+                "format": "uri"
+              },
+              "runFunction": {
+                "description": "The name of the function to run. It must return a form card",
+                "type": "string"
+              }
+            },
+            "required": ["id", "labelText", "runFunction"]
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "properties": {
@@ -122,16 +234,25 @@
       "description": "The definition of authorization scopes used by the script project",
       "type": "array",
       "items": {
-        "type": "string",
-        "format": "uri"
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uri"
+          },
+          {
+            "type": "string",
+            "enum": ["openid"]
+          }
+        ]
       }
     },
     "urlFetchWhitelist": {
       "description": "A list of HTTPS URL prefixes. If present, any URL endpoint fetched must match one of the prefixes in this list. This can help to protect user data",
       "type": "array",
       "items": {
+        "description": "An HTTPS URL prefix with a domain and a path. The domain can start with a * wildcard\nhttps://developers.google.com/apps-script/manifest/allowlist-url",
         "type": "string",
-        "format": "hostname"
+        "pattern": "^https://[^/]+/"
       }
     },
     "executionApi": {
@@ -174,7 +295,7 @@
                 "default": "Ctrl+Alt+Shift+1"
               }
             },
-            "required": ["menuName", "functionName", "defaultShortcut"]
+            "required": ["menuName", "functionName"]
           }
         }
       }
@@ -191,24 +312,26 @@
         "logoUrl": {
           "description": "URL for logo image of add-on",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
         },
         "company": {
           "description": "Company name for the add-on",
           "type": "string"
         },
         "addonUrl": {
+          "description": "URL for a page that explains what the connector does and which data it accesses",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
         },
         "companyUrl": {
+          "description": "URL for the website of the company",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
         },
         "supportUrl": {
           "description": "URL for support information of the add-on",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
         },
         "description": {
           "description": "Short description about the add-on",
@@ -236,18 +359,58 @@
           "type": "array",
           "items": {
             "description": "Types of Authorization supported by the add-on",
-            "enum": ["NONE", "KEY", "USER_PASS", "OAUTH2"]
+            "enum": [
+              "NONE",
+              "KEY",
+              "USER_PASS",
+              "OAUTH2",
+              "USER_TOKEN",
+              "PATH_USER_PASS",
+              "PATH_KEY"
+            ]
           }
         },
         "privacyPolicyUrl": {
           "description": "Url for privacy policy information about the add-on",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
         },
         "termsOfServiceUrl": {
           "description": "Url for terms of service information about the add-on",
           "type": "string",
-          "format": "hostname"
+          "format": "uri"
+        },
+        "feeType": {
+          "description": "List of fee types of the add-on",
+          "type": "array",
+          "items": {
+            "description": "Whether the add-on is free to use",
+            "enum": ["FREE", "FREE_TRIAL", "PAID"]
+          }
+        },
+        "forceViewersCredentials": {
+          "description": "Whether data sources created from this connector always use the credentials of the viewer",
+          "type": "boolean",
+          "default": false
+        },
+        "advancedServices": {
+          "title": "advanced services",
+          "description": "Which functions of the connector return a query config",
+          "type": "object",
+          "properties": {
+            "data": {
+              "description": "Whether getData() returns a query config",
+              "type": "boolean"
+            },
+            "schema": {
+              "description": "Whether getSchema() returns a query config",
+              "type": "boolean"
+            }
+          }
+        },
+        "useQueryConfig": {
+          "description": "DEPRECATED. Use advancedServices instead",
+          "type": "boolean"
         }
       },
       "required": ["name", "logoUrl", "company", "supportUrl", "description"]
@@ -287,19 +450,7 @@
               }
             },
             "homepageTrigger": {
-              "title": "homepage trigger",
-              "description": "Homepage trigger data",
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "description": "Whether or not homepage (non-contextual) cards are enabled. Defaults to true",
-                  "type": "boolean"
-                },
-                "runFunctions": {
-                  "description": "The name of the function to run",
-                  "type": "string"
-                }
-              }
+              "$ref": "#/definitions/homepageTrigger"
             },
             "universalActions": {
               "description": "Universal add-on actions",
@@ -316,7 +467,7 @@
                   "openLink": {
                     "description": "The link's URL",
                     "type": "string",
-                    "format": "hostname"
+                    "format": "uri"
                   },
                   "runFunction": {
                     "description": "Required for each defined universal action if openLink is not present. If provided, the name of the Apps Script function that executes when the user selects this action",
@@ -366,19 +517,44 @@
               }
             },
             "homepageTrigger": {
-              "title": "homepage trigger",
-              "description": "The trigger function specification for creating the add-on homepage in the Gmail host",
+              "$ref": "#/definitions/homepageTrigger"
+            },
+            "composeTrigger": {
+              "title": "compose trigger",
+              "description": "The interface available when composing an email\nhttps://developers.google.com/apps-script/manifest/gmail-addons",
               "type": "object",
               "properties": {
-                "enabled": {
-                  "description": "Whether or not homepage (non-contextual) cards are enabled in Gmail. Defaults to true",
-                  "type": "boolean"
+                "draftAccess": {
+                  "description": "The data access level of the compose trigger function",
+                  "enum": ["NONE", "METADATA"],
+                  "default": "NONE"
                 },
-                "runFunction": {
-                  "description": "The name of the function to run when this trigger fires. You must implement this function in your add-on project. This function must build and return an array of Card objects",
-                  "type": "string"
+                "selectActions": {
+                  "description": "The compose action of the add-on",
+                  "type": "array",
+                  "maxItems": 1,
+                  "items": {
+                    "title": "compose action",
+                    "description": "A compose action",
+                    "type": "object",
+                    "properties": {
+                      "runFunction": {
+                        "description": "The name of the function that builds the compose interface",
+                        "type": "string"
+                      },
+                      "text": {
+                        "description": "A short description of the action",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["runFunction", "text"]
+                  }
                 }
               }
+            },
+            "authorizationCheckFunction": {
+              "description": "DEPRECATED. The name of the function that performs third-party authorization checks. Throw an exception from the main function instead",
+              "type": "string"
             }
           }
         },
@@ -388,19 +564,7 @@
           "type": "object",
           "properties": {
             "homepageTrigger": {
-              "title": "homepage trigger",
-              "description": "The trigger function specification for creating the add-on homepage in the Calendar host",
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "description": "Whether or not homepage (non-contextual) cards are enabled in Calendar. Defaults to true",
-                  "type": "boolean"
-                },
-                "runFunction": {
-                  "description": "The name of the function to run when this trigger fires. You must implement this function in your add-on project. This function must build and return an array of Card objects",
-                  "type": "string"
-                }
-              }
+              "$ref": "#/definitions/homepageTrigger"
             },
             "eventOpenTrigger": {
               "title": "event",
@@ -424,32 +588,149 @@
                 }
               }
             },
-            "eventAccess": {
-              "description": "Handler access to Calendar event",
+            "currentEventAccess": {
+              "description": "The access of the add-on to the current event",
               "enum": ["METADATA", "READ", "WRITE", "READ_WRITE"]
+            },
+            "eventAttachmentTrigger": {
+              "title": "event",
+              "description": "When the add-on is selected as attachment provider",
+              "type": "object",
+              "properties": {
+                "runFunction": {
+                  "description": "Event handler function",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The menu text that identifies the attachment provider",
+                  "type": "string"
+                }
+              },
+              "required": ["runFunction", "label"]
+            },
+            "conferenceSolution": {
+              "description": "The conferencing solutions the add-on offers\nhttps://developers.google.com/apps-script/manifest/calendar-addons",
+              "type": "array",
+              "items": {
+                "title": "conference solution",
+                "description": "A conferencing solution",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "The unique ID of the conferencing solution",
+                    "type": "string"
+                  },
+                  "logoUrl": {
+                    "description": "The icon of the conferencing solution",
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "name": {
+                    "description": "The name of the conferencing solution",
+                    "type": "string"
+                  },
+                  "onCreateFunction": {
+                    "description": "The name of the function that creates the conference",
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "name", "onCreateFunction"]
+              }
+            },
+            "createSettingsUrlFunction": {
+              "description": "The name of the function that generates the URL of the add-on settings page",
+              "type": "string"
             }
           }
         },
         "sheets": {
-          "title": "add-on options",
-          "description": "Configurations for the Google Workspace Add-on's appearance and behavior within the Sheets host application",
+          "$ref": "#/definitions/editorAddOn"
+        },
+        "drive": {
+          "title": "drive add-on options",
+          "description": "Appearance and behavior of the add-on within Drive\nhttps://developers.google.com/apps-script/manifest/drive-addons",
           "type": "object",
           "properties": {
             "homepageTrigger": {
               "$ref": "#/definitions/homepageTrigger"
             },
-            "onFileScopeGrantedTrigger": {
+            "onItemsSelectedTrigger": {
               "title": "contextual trigger",
+              "description": "A contextual trigger that fires when a user selects files or folders",
               "type": "object",
-              "description": "A configuration for a contextual trigger that fires when the add-on presents the request file scope dialog",
               "properties": {
                 "runFunction": {
+                  "description": "The name of the function to run. It must return an array of Card objects",
                   "type": "string"
                 }
               }
             }
-          },
-          "additionalProperties": false
+          }
+        },
+        "docs": {
+          "$ref": "#/definitions/editorAddOn"
+        },
+        "slides": {
+          "$ref": "#/definitions/editorAddOn"
+        },
+        "chat": {
+          "title": "chat add-on options",
+          "description": "Must be an empty object. Chat apps are configured in the Google Cloud console\nhttps://developers.google.com/apps-script/manifest/addons",
+          "type": "object"
+        },
+        "meet": {
+          "title": "meet add-on options",
+          "description": "Appearance and behavior of the add-on within Meet\nhttps://developers.google.com/apps-script/manifest/meet-addons",
+          "type": "object",
+          "properties": {
+            "homepageTrigger": {
+              "$ref": "#/definitions/homepageTrigger"
+            },
+            "web": {
+              "title": "web",
+              "description": "The web app to show in Meet",
+              "type": "object",
+              "properties": {
+                "sidePanelUrl": {
+                  "description": "The URL of the side panel",
+                  "type": "string",
+                  "format": "uri"
+                },
+                "supportsScreenSharing": {
+                  "description": "Whether the initiator can share their view of the add-on",
+                  "type": "boolean"
+                },
+                "addOnOrigins": {
+                  "description": "The origins where the add-on is hosted",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "logoUrl": {
+                  "description": "The logo to use in Meet",
+                  "type": "string",
+                  "format": "uri"
+                },
+                "darkModeLogoUrl": {
+                  "description": "The logo to use in dark mode",
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat": {
+      "title": "chat app",
+      "description": "The project configuration if deployed as a Google Chat app. New Chat apps use addOns.chat instead\nhttps://developers.google.com/apps-script/manifest",
+      "type": "object",
+      "properties": {
+        "addToSpaceFallbackMessage": {
+          "description": "The message to post when the app is added to a space before the user has authorized it",
+          "type": "string"
         }
       }
     }
