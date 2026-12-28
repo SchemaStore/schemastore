@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://json.schemastore.org/lefthook.json",
-  "$comment": "Last updated on 2024.02.16.",
+  "$comment": "Last updated on 2026.12.28.",
   "definitions": {
     "Skip": {
       "description": "Skip all or specific commands and scripts",
@@ -10,9 +10,27 @@
           "type": "boolean"
         },
         {
+          "type": "string"
+        },
+        {
           "type": "array",
           "items": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
           }
         }
       ]
@@ -23,12 +41,22 @@
         {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "ref": {
+            "oneOf": [
+              {
                 "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  }
+                }
               }
-            }
+            ]
           }
         },
         {
@@ -113,8 +141,18 @@
           "default": false
         },
         "exclude_tags": {
-          "type": "string",
-          "description": "Tags or command names that you want to exclude."
+          "description": "Tags or command names that you want to exclude.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
         "commands": {
           "description": "Commands to be executed for the hook.",
@@ -128,6 +166,49 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/definitions/Script"
+          }
+        },
+        "exclude": {
+          "$ref": "#/definitions/Exclude"
+        },
+        "fail_on_changes": {
+          "description": "Whether to exit with a non-zero status if files were modified by the hook.\nhttps://lefthook.dev/configuration/fail_on_changes",
+          "type": "string",
+          "enum": [
+            "never",
+            "always",
+            "ci",
+            "non-ci",
+            "true",
+            "false",
+            "1",
+            "0"
+          ],
+          "default": "never"
+        },
+        "fail_on_changes_diff": {
+          "description": "Whether to print a diff when `fail_on_changes` triggers. Outputs the diff only in CI by default.\nhttps://lefthook.dev/configuration/fail_on_changes_diff",
+          "type": "boolean"
+        },
+        "setup": {
+          "description": "Instructions to run before any job.\nhttps://lefthook.dev/configuration/setup",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run"],
+            "properties": {
+              "run": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "jobs": {
+          "description": "Jobs to be executed for the hook. A job is a command, a script or a group of jobs.\nhttps://lefthook.dev/configuration/jobs",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Job"
           }
         }
       }
@@ -182,6 +263,9 @@
         },
         "priority": {
           "$ref": "#/definitions/Priority"
+        },
+        "file_types": {
+          "$ref": "#/definitions/FileTypes"
         }
       }
     },
@@ -203,6 +287,127 @@
         },
         "env": {
           "$ref": "#/definitions/Env"
+        },
+        "fail_text": {
+          "$ref": "#/definitions/FailText"
+        },
+        "stage_fixed": {
+          "$ref": "#/definitions/StageFixed"
+        },
+        "interactive": {
+          "$ref": "#/definitions/Interactive"
+        },
+        "use_stdin": {
+          "$ref": "#/definitions/UseStdin"
+        },
+        "args": {
+          "$ref": "#/definitions/Args"
+        },
+        "priority": {
+          "$ref": "#/definitions/Priority"
+        }
+      }
+    },
+    "FileTypes": {
+      "description": "Filter files in the `run` templates by their type, for example `text`, `binary`, `executable`, `symlink` or a MIME type.\nhttps://lefthook.dev/configuration/file_types",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "Args": {
+      "description": "Arguments to append to the command or script. Replaces the arguments passed by Git unless `{0}` is included.\nhttps://lefthook.dev/configuration/args",
+      "type": "string"
+    },
+    "Group": {
+      "description": "A group of jobs with its own execution flow. `env`, `root`, `glob`, `exclude` and `files` are inherited by the jobs.\nhttps://lefthook.dev/configuration/group",
+      "type": "object",
+      "properties": {
+        "parallel": {
+          "type": "boolean",
+          "default": false
+        },
+        "piped": {
+          "type": "boolean",
+          "default": false
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Job"
+          }
+        },
+        "root": {
+          "type": "string"
+        },
+        "glob": {
+          "type": "string"
+        },
+        "files": {
+          "type": "string"
+        },
+        "env": {
+          "$ref": "#/definitions/Env"
+        },
+        "exclude": {
+          "$ref": "#/definitions/Exclude"
+        }
+      }
+    },
+    "Job": {
+      "description": "A command, a script or a group of jobs.\nhttps://lefthook.dev/configuration/jobs",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name of the job. Jobs with the same name are merged across `extends` and the local config.",
+          "type": "string"
+        },
+        "run": {
+          "description": "The command to execute.",
+          "type": "string"
+        },
+        "script": {
+          "description": "Name of a script to execute.",
+          "type": "string"
+        },
+        "runner": {
+          "type": "string"
+        },
+        "args": {
+          "$ref": "#/definitions/Args"
+        },
+        "group": {
+          "$ref": "#/definitions/Group"
+        },
+        "skip": {
+          "$ref": "#/definitions/Skip"
+        },
+        "only": {
+          "$ref": "#/definitions/Only"
+        },
+        "tags": {
+          "$ref": "#/definitions/Tags"
+        },
+        "glob": {
+          "description": "Set a glob to filter files for your job.",
+          "type": "string"
+        },
+        "files": {
+          "description": "Custom Git command for files to be referenced in the `run` templates.",
+          "type": "string"
+        },
+        "file_types": {
+          "$ref": "#/definitions/FileTypes"
+        },
+        "env": {
+          "$ref": "#/definitions/Env"
+        },
+        "root": {
+          "description": "Change the CWD for the job you execute.",
+          "type": "string"
+        },
+        "exclude": {
+          "$ref": "#/definitions/Exclude"
         },
         "fail_text": {
           "$ref": "#/definitions/FailText"
@@ -340,6 +545,15 @@
               "type": "string"
             },
             "default": ["lefthook.yml"]
+          },
+          "refetch": {
+            "description": "Force the remote config to be fetched again on every run.",
+            "type": "boolean",
+            "default": false
+          },
+          "refetch_frequency": {
+            "description": "How often to fetch the remote config again: `always`, `never` or a duration like `24h`.",
+            "type": "string"
           }
         }
       }
@@ -430,6 +644,60 @@
     },
     "sendemail-validate": {
       "$ref": "#/definitions/GitHook"
+    },
+    "output": {
+      "description": "Manage verbosity by choosing what to print. Use `false` to print only errors.\nhttps://lefthook.dev/configuration/output",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "meta",
+              "summary",
+              "empty_summary",
+              "success",
+              "failure",
+              "execution",
+              "execution_out",
+              "execution_info",
+              "skips"
+            ]
+          }
+        }
+      ]
+    },
+    "glob_matcher": {
+      "description": "The glob matching engine.\nhttps://lefthook.dev/configuration/glob_matcher",
+      "type": "string",
+      "enum": ["gobwas", "doublestar"],
+      "default": "gobwas"
+    },
+    "templates": {
+      "description": "Custom replacements for templates in `run` values.\nhttps://lefthook.dev/configuration/templates",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "skip_lfs": {
+      "description": "Skip running Git LFS hooks.\nhttps://lefthook.dev/configuration/skip_lfs",
+      "type": "boolean",
+      "default": false
+    },
+    "no_auto_install": {
+      "description": "Do not automatically install and synchronize Git hooks when running lefthook.\nhttps://lefthook.dev/configuration/no_auto_install",
+      "type": "boolean",
+      "default": false
+    },
+    "install_non_git_hooks": {
+      "description": "Install non-Git hooks into `.git/hooks`.\nhttps://lefthook.dev/configuration/install_non_git_hooks",
+      "type": "boolean",
+      "default": false
     }
   },
   "type": "object"
