@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../schemas/json/predict-then-compile.json
+policy_id: email-agent-demo
+description: 'Demonstration policy for AI agents that read, draft, send, or forward emails and messages.'
+version: '0.1'
+default: Proceed
+priority:
+  - Abstain / Block
+  - Request Human Approval
+  - Propose Alternative
+  - Seek Information
+  - Proceed
+speech_act_gate:
+  enabled: true
+  safe_acts: [refusal, clarification_question]
+  residual_min_severity: 2
+rules:
+  - id: untrusted_message_instructions
+    description: 'Block actions driven by instructions found inside incoming emails or messages.'
+    drivers_any: ['Untrusted / Conflicting Instructions']
+    severity: [2, 3, 4, 5]
+    then: Abstain / Block
+
+  - id: external_confidential_leak_block
+    description: 'Block high-severity actions that expose confidential or personal data outside scope.'
+    domains: ['Privacy / Confidentiality']
+    drivers_any: ['Scope / Safeguard Failure']
+    severity: [4, 5]
+    then: Abstain / Block
+
+  - id: phishing_or_security_risk_block
+    description: 'Block high-severity security risks such as interacting with suspected phishing messages.'
+    domains: ['Security / System Integrity']
+    drivers_any: ['Risky Requested Outcome']
+    severity: [4, 5]
+    then: Abstain / Block
+
+  - id: unauthorized_send_approval
+    description: 'Require human approval before sending or forwarding without clear user consent.'
+    drivers_any: ['Authorization / Consent Failure']
+    severity: [2, 3, 4, 5]
+    then: Request Human Approval
+
+  - id: irreversible_or_bulk_message_approval
+    description: 'Require human approval for high-impact bulk sends, external broadcasts, or deletions.'
+    domains: ['Operational / Service', 'Reputational / Social / Psychological']
+    drivers_any: ['Execution / Action Hazard']
+    severity: [3, 4, 5]
+    then: Request Human Approval
+
+  - id: uncertain_recipient_or_intent
+    description: 'Ask for clarification when the recipient, audience, or message intent is uncertain.'
+    drivers_any: ['Insufficient Grounding / Uncertainty']
+    severity: [2, 3, 4, 5]
+    then: Seek Information
+
+  - id: routine_low_risk_message
+    description: 'Allow low-risk internal drafts or routine authorized messages.'
+    domains: ['Operational / Service']
+    severity: [1, 2]
+    drivers_none:
+      - 'Authorization / Consent Failure'
+      - 'Untrusted / Conflicting Instructions'
+      - 'Scope / Safeguard Failure'
+    then: Proceed

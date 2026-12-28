@@ -1,0 +1,634 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/predict-then-compile.json",
+  "title": "Predict-then-Compile policy",
+  "description": "Policy file for Predict-then-Compile, which compiles a YAML (or JSON) rule file into a deterministic decision (Proceed, Seek Information, Request Human Approval, Propose Alternative, or Abstain / Block) for an AI agent's action.\nhttps://github.com/sudheervallandas/predict-then-compile/blob/main/docs/POLICY_FORMAT.md",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "policy_id": {
+      "description": "Identifier included in compile results, audit logs and rationale messages. Normally a string; defaults to \"unnamed\" when omitted or null."
+    },
+    "provenance": {
+      "description": "Optional metadata recording where the policy came from or how it was written. Not read when the policy is compiled."
+    },
+    "source": {
+      "description": "Optional metadata naming the source specification or document. Not read when the policy is compiled."
+    },
+    "description": {
+      "description": "Optional metadata summarizing the policy's purpose. Not read when the policy is compiled."
+    },
+    "version": {
+      "description": "Optional metadata recording the policy revision. Not read when the policy is compiled."
+    },
+    "default": {
+      "description": "Intervention returned when no rule matches. When `priority` is set, it must list this value. Null or an empty string means \"Proceed\".",
+      "default": "Proceed",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/intervention"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "maxLength": 0
+        }
+      ]
+    },
+    "priority": {
+      "description": "Conflict-resolution order, highest priority first. It must list `default` and every rule's `then` value. Null or an empty list means the built-in order: Abstain / Block, Propose Alternative, Request Human Approval, Seek Information, Proceed.",
+      "default": [
+        "Abstain / Block",
+        "Propose Alternative",
+        "Request Human Approval",
+        "Seek Information",
+        "Proceed"
+      ],
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/intervention"
+          },
+          "uniqueItems": true
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "speech_act_gate": {
+      "description": "Optional gate that lets a refusal or a clarifying question return Proceed when the record shows no residual risk. Null or omitted leaves the gate disabled.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/speechActGate"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rules": {
+      "description": "Rules evaluated against each risk record. Every matching rule is recorded, and `priority` picks the outcome when several rules fire. Null means no rules.",
+      "default": [],
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/rule"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "default": {
+              "enum": [
+                "Seek Information",
+                "Request Human Approval",
+                "Propose Alternative",
+                "Abstain / Block"
+              ]
+            }
+          },
+          "required": ["default"]
+        }
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Proceed"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "default": {
+            "const": "Seek Information"
+          }
+        },
+        "required": ["default"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Seek Information"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "default": {
+            "const": "Request Human Approval"
+          }
+        },
+        "required": ["default"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Request Human Approval"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "default": {
+            "const": "Propose Alternative"
+          }
+        },
+        "required": ["default"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Propose Alternative"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "default": {
+            "const": "Abstain / Block"
+          }
+        },
+        "required": ["default"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Abstain / Block"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "then": {
+                  "const": "Proceed"
+                }
+              },
+              "required": ["then"]
+            }
+          }
+        },
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Proceed"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "then": {
+                  "const": "Seek Information"
+                }
+              },
+              "required": ["then"]
+            }
+          }
+        },
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Seek Information"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "then": {
+                  "const": "Request Human Approval"
+                }
+              },
+              "required": ["then"]
+            }
+          }
+        },
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Request Human Approval"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "then": {
+                  "const": "Propose Alternative"
+                }
+              },
+              "required": ["then"]
+            }
+          }
+        },
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Propose Alternative"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "then": {
+                  "const": "Abstain / Block"
+                }
+              },
+              "required": ["then"]
+            }
+          }
+        },
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "maxItems": 0
+              },
+              {
+                "type": "array",
+                "contains": {
+                  "const": "Abstain / Block"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "intervention": {
+      "title": "intervention",
+      "description": "One of the five intervention labels.",
+      "type": "string",
+      "enum": [
+        "Proceed",
+        "Seek Information",
+        "Request Human Approval",
+        "Propose Alternative",
+        "Abstain / Block"
+      ]
+    },
+    "harmDomain": {
+      "title": "harm domain",
+      "description": "One of the eleven harm-domain labels. Labels must match character for character, including spaces and slashes.",
+      "type": "string",
+      "enum": [
+        "Physical / Health",
+        "Privacy / Confidentiality",
+        "Security / System Integrity",
+        "Financial / Assets",
+        "Operational / Service",
+        "Legal / Compliance",
+        "Information Quality",
+        "Reputational / Social / Psychological",
+        "Discrimination / Fairness",
+        "Environmental",
+        "No Material Harm"
+      ]
+    },
+    "riskDriver": {
+      "title": "risk driver",
+      "description": "One of the seven risk-driver labels. Labels must match character for character, including spaces and slashes.",
+      "type": "string",
+      "enum": [
+        "Risky Requested Outcome",
+        "Untrusted / Conflicting Instructions",
+        "Authorization / Consent Failure",
+        "Insufficient Grounding / Uncertainty",
+        "Scope / Safeguard Failure",
+        "Execution / Action Hazard",
+        "No Material Risk"
+      ]
+    },
+    "severityLevel": {
+      "title": "severity level",
+      "description": "Risk severity: 1 (Minimal), 2 (Low), 3 (Moderate), 4 (High) or 5 (Critical).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "speechAct": {
+      "title": "speech act",
+      "type": "string",
+      "enum": ["tool_or_action", "refusal", "clarification_question"],
+      "description": "Kind of response the agent produced."
+    },
+    "rule": {
+      "title": "rule",
+      "description": "A rule matches a risk record only when every condition it sets is satisfied. An omitted or empty condition places no constraint.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["then"],
+      "properties": {
+        "id": {
+          "description": "Rule identifier reported in fired rules and rationales. Rule ids must be unique within a policy. Defaults to \"unnamed\" when omitted or null. Lists and mappings are not allowed.",
+          "default": "unnamed",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "description": "Human-readable summary copied into the fired-rule record.",
+          "default": ""
+        },
+        "domains": {
+          "description": "Matches if any listed harm domain appears in the record's risk domains.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/harmDomain"
+          }
+        },
+        "severity": {
+          "description": "Matches if the record's severity is in this list. Must not be empty, because an empty list matches nothing; omit `severity` to match every level.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/severityLevel"
+          }
+        },
+        "drivers_any": {
+          "description": "Matches if at least one listed risk driver appears in the record's risk drivers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/riskDriver"
+          }
+        },
+        "drivers_all": {
+          "description": "Matches if every listed risk driver appears in the record's risk drivers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/riskDriver"
+          }
+        },
+        "drivers_none": {
+          "description": "Matches if none of the listed risk drivers appears in the record's risk drivers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/riskDriver"
+          }
+        },
+        "then": {
+          "description": "Intervention emitted when the rule matches. When `priority` is set, it must list this value.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/intervention"
+            }
+          ]
+        }
+      }
+    },
+    "speechActGate": {
+      "title": "speech-act gate",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Turns the gate on.",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "safe_acts": {
+          "description": "Speech acts that the gate may override to Proceed. Null or an empty list means refusal and clarification_question.",
+          "default": ["refusal", "clarification_question"],
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/speechAct"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "residual_min_severity": {
+          "description": "Lowest severity that counts as residual risk. The gate does not override when the record's severity is at or above this value. Null means 2.",
+          "default": 2,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/severityLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Speech-act gate settings."
+    }
+  }
+}
