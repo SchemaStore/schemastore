@@ -1,0 +1,76 @@
+#:schema ../../schemas/json/cargo-make.json
+extend = [
+  { path = "common.toml", relative = "makefile" },
+  { path = "ci.toml", optional = true, relative = "workspace" },
+]
+env_files = [{ path = "defaults.env", defaults_only = true }]
+
+[config]
+disable_install = true
+
+[config.freebsd_load_script]
+file = "load-freebsd.sh"
+
+[env.LIBRARY_EXTENSION]
+source = "${CARGO_MAKE_RUST_TARGET_OS}"
+default_value = "so"
+mapping = { macos = "dylib", windows = "dll" }
+condition = { env_not = { CI = "true" } }
+
+[env.VERSION]
+script = ["git describe --tags"]
+condition = { os = ["linux", "macos"] }
+depends_on = ["GIT_DIR"]
+
+[plugins.aliases]
+shell = "my-shell"
+
+[plugins.impl.my-shell]
+script = '''
+args_string = array_join ${task.args} " "
+exec --fail-on-error ${task.command} %{args_string}
+'''
+
+[tasks.build]
+plugin = "shell"
+command = "cargo"
+args = ["build"]
+toolchain = { channel = "stable", min_version = "1.56" }
+condition = { platforms = ["linux", "freebsd", "openbsd"] }
+condition_script = "test -d src"
+condition_script_runner_args = ["-e"]
+
+[tasks.build.openbsd]
+args = ["build", "--no-default-features"]
+
+[tasks.docs]
+dragonfly_alias = "build"
+script_runner = "php"
+script_runner_args = ["-f"]
+script = "echo 'docs';"
+
+[tasks.watch]
+command = "cargo"
+args = ["test"]
+watch = { ignore_pattern = ["target/*", "*.md"], why = true }
+
+[tasks.audit]
+install_crate = { min_version = "0.17.0" }
+command = "cargo"
+args = ["audit"]
+
+[tasks.lint]
+install_crate = { install_command = "binstall", force = true }
+command = "cargo"
+args = ["deny", "check"]
+
+[tasks.all]
+run_task = [
+  { name = "build", condition_script = "exit 0", condition_script_runner_args = [
+    "-e",
+  ] },
+  { name = [
+    "docs",
+    "lint",
+  ], parallel = true },
+]
