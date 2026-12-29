@@ -41,7 +41,10 @@
     "page_objects_path": {
       "anyOf": [
         {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "type": "string"
@@ -52,6 +55,14 @@
       ],
       "description": "Location(s) where page object files will be loaded from.",
       "default": null
+    },
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "List of Nightwatch plugin names that should be used; e.g.: [\"@nightwatch/react\"]",
+      "default": []
     },
     "globals_path": {
       "anyOf": [
@@ -64,6 +75,11 @@
       ],
       "description": "Location of an external globals module which will be loaded and made available to the test as a property globals on the main client instance.",
       "default": null
+    },
+    "tsconfig_path": {
+      "type": "string",
+      "description": "Location of the TypeScript config file. If not provided, Nightwatch searches for \"nightwatch/tsconfig.json\" or \"tsconfig.nightwatch.json\".",
+      "default": ""
     },
     "globals": {
       "type": "object",
@@ -96,13 +112,13 @@
         },
         "suppressWarningsOnMultipleElementsReturned": {
           "type": "boolean",
-          "description": "By default a warning is printed if multiple elements are found using the given locate strategy and selector; set this to true to suppress those warnings",
-          "default": false
+          "description": "The warning if multiple elements are found using the given locate strategy and selector is not shown by default; set this to false to show it",
+          "default": true
         },
         "asyncHookTimeout": {
           "type": "integer",
           "description": "Controls the timeout value for async hooks. Expects the done() callback to be invoked within this time or an error is thrown",
-          "default": 10000
+          "default": 20000
         },
         "unitTestsTimeout": {
           "type": "integer",
@@ -119,6 +135,11 @@
           "description": "Automatically retrying failed assertions - You can tell Nightwatch to automatically retry failed assertions until a given timeout is reached, before the test runner gives up and fails the test.",
           "default": 5000
         },
+        "reuseBrowserSession": {
+          "type": "boolean",
+          "description": "Use the same browser session to run the individual test suites",
+          "default": false
+        },
         "reporter": {}
       }
     },
@@ -132,9 +153,68 @@
       "default": false
     },
     "output_folder": {
-      "type": "string",
-      "description": "The location where the JUnit XML report files will be saved. Set this to false if you want to disable XML reporting",
+      "description": "The location where the JUnit XML and HTML report files will be saved. Set this to false if you want to disable reporting",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "const": false
+        }
+      ],
       "default": "tests_output"
+    },
+    "reporter_options": {
+      "type": "object",
+      "description": "Settings for the generated reports",
+      "properties": {
+        "output_folder": {
+          "description": "The location where the JUnit XML and HTML report files will be saved. Set this to false if you want to disable reporting",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": false
+            }
+          ],
+          "default": "tests_output"
+        },
+        "folder_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Name of the parent folder to save the HTML report in",
+          "default": null
+        },
+        "filename_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "File name to use while saving the HTML report",
+          "default": null
+        },
+        "minimal_report_file_path": {
+          "type": "string",
+          "description": "The location where the minimal JSON report is saved. Nightwatch uses it to run failed tests again",
+          "default": "tests_output/minimal_report.json"
+        },
+        "save_command_result_value": {
+          "type": "boolean",
+          "description": "Save the result values of commands in the JSON report",
+          "default": false
+        }
+      }
     },
     "src_folders": {
       "anyOf": [
@@ -157,6 +237,11 @@
     "live_output": {
       "type": "boolean",
       "description": "Used when running in parallel to determine if the output should be collected and displayed at the end.",
+      "default": false
+    },
+    "disable_typescript": {
+      "type": "boolean",
+      "description": "Disable the loading of TypeScript test files",
       "default": false
     },
     "disable_colors": {
@@ -280,9 +365,31 @@
       "default": false
     },
     "test_runner": {
-      "type": "string",
-      "description": "Specifies which test runner to use: default|mocha",
+      "description": "Specifies which test runner to use",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "examples": ["default", "mocha", "cucumber"]
+            },
+            "options": {
+              "type": "object",
+              "description": "Options for the test runner"
+            }
+          }
+        }
+      ],
       "default": "default"
+    },
+    "use_child_process": {
+      "type": "boolean",
+      "description": "Run tests in parallel with child processes instead of worker threads",
+      "default": false
     },
     "webdriver": {
       "type": "object",
@@ -314,7 +421,25 @@
           "default": null
         },
         "log_path": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "The location where the Webdriver server log files will be placed. Set this to false to disable logging"
+        },
+        "log_file_name": {
+          "type": "string",
+          "description": "File name to use for the Webdriver server logs. Defaults to the test suite name",
+          "default": ""
+        },
+        "retain_logs_in_parallel_run": {
+          "type": "boolean",
+          "description": "Keep the Webdriver server logs of worker processes when running tests in parallel",
+          "default": false
         },
         "use_legacy_jsonwire": {},
         "check_process_delay": {
@@ -350,7 +475,31 @@
         },
         "default_path_prefix": {},
         "username": {},
-        "access_key": {}
+        "access_key": {},
+        "keep_alive": {
+          "description": "Enable HTTP Keep-Alive",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "keepAliveMsecs": {
+                  "type": "integer",
+                  "default": 3000
+                }
+              }
+            }
+          ]
+        },
+        "internal_server_error_retry_interval": {
+          "type": "integer",
+          "description": "Time to wait (in ms) before sending another request after an Internal Server Error (5xx)"
+        }
       }
     },
     "test_settings": {
@@ -381,15 +530,82 @@
       "description": "Set this to true if you'd like to see timestamps next to the logging output",
       "default": false
     },
+    "disable_output_boxes": {
+      "type": "boolean",
+      "description": "Set this to true to disable bounding boxes on terminal output. Useful in some CI environments",
+      "default": false
+    },
+    "timestamp_format": {
+      "type": "string",
+      "description": "Set this to \"iso\" to show timestamps as ISO strings",
+      "default": ""
+    },
     "disable_error_log": {
       "type": "boolean",
       "description": "Set this to true if you'd like to not display errors during the execution of the test (they are shown at the end always).",
       "default": false
     },
-    "screenshots": {
+    "report_command_errors": {
       "type": "boolean",
-      "description": "Take error and failure screenshots during test execution",
+      "description": "Report API command errors that don't deal with DOM elements (e.g. cookie)",
       "default": false
+    },
+    "report_network_errors": {
+      "type": "boolean",
+      "description": "Report network errors (e.g. ECONNRESET)",
+      "default": true
+    },
+    "element_command_retries": {
+      "type": "integer",
+      "description": "How often to retry interactive element commands such as \"click\" or \"setValue\" if an error occurred",
+      "default": 3
+    },
+    "screenshots": {
+      "description": "Take error and failure screenshots during test execution",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "path": {
+              "type": "string",
+              "description": "The location where the screenshots will be saved",
+              "default": ""
+            },
+            "on_error": {
+              "type": "boolean",
+              "description": "Take a screenshot when a command error occurs",
+              "default": true
+            },
+            "on_failure": {
+              "type": "boolean",
+              "description": "Take a screenshot when a test fails",
+              "default": true
+            }
+          }
+        }
+      ],
+      "default": false
+    },
+    "trace": {
+      "type": "object",
+      "description": "Settings for the DOM history (trace) of the tests",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "path": {
+          "type": "string",
+          "default": ""
+        }
+      }
     },
     "log_screenshot_data": {
       "type": "boolean",
@@ -445,6 +661,20 @@
       "description": "Skip tests by tag name; can be a list of comma-separated values (no space)",
       "default": ""
     },
+    "tag_filter": {
+      "description": "Tag or list of tags; only tests with one of these tags are run",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
     "use_xpath": {
       "type": "boolean",
       "description": "Use xpath as the default locator strategy",
@@ -458,13 +688,72 @@
       "type": "string",
       "default": ""
     },
-    "unit_tests_mode": {
+    "unit_testing_mode": {
       "type": "boolean",
+      "description": "Run tests in unit testing mode, which means that no session is created automatically",
       "default": false
     },
+    "unit_tests_mode": {
+      "type": "boolean",
+      "default": false,
+      "description": "DEPRECATED. Use unit_testing_mode instead"
+    },
     "default_reporter": {
-      "type": "string",
-      "default": "junit"
+      "description": "The reporter or list of reporters to use",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "default": ["junit", "json", "minimalJson", "html"]
+    },
+    "backwards_compatibility_mode": {
+      "type": "boolean",
+      "description": "Use the response format of Nightwatch v1 for commands in async tests",
+      "default": false
+    },
+    "disable_global_apis": {
+      "type": "boolean",
+      "description": "Disable the global objects such as browser, element() and expect()",
+      "default": false
+    },
+    "disable_global_expect": {
+      "type": "boolean",
+      "description": "Disable only the global expect()",
+      "default": false
+    },
+    "enable_fail_fast": {
+      "type": "boolean",
+      "description": "Abort the test run when the first test failure occurs; the remaining test suites are skipped",
+      "default": false
+    },
+    "always_async_commands": {
+      "type": "boolean",
+      "description": "Make all commands return a promise, even in tests that are not async",
+      "default": false
+    },
+    "usage_analytics": {
+      "type": "object",
+      "description": "Settings for the anonymous usage metrics",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "log_path": {
+          "type": "string",
+          "default": "./logs/analytics"
+        },
+        "client_id": {
+          "type": "string"
+        }
+      }
     }
   },
   "type": "object"
