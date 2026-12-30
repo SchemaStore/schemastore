@@ -1,11 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://json.schemastore.org/license-report-config.json",
+  "$defs": {
+    "field": {
+      "properties": {
+        "label": {
+          "description": "column title",
+          "type": "string"
+        },
+        "value": {
+          "description": "default value"
+        }
+      },
+      "type": "object"
+    }
+  },
   "properties": {
     "output": {
       "default": "json",
       "description": "license report output format",
-      "enum": ["json", "table", "csv", "html"],
+      "enum": ["json", "table", "csv", "html", "markdown"],
       "type": "string"
     },
     "html": {
@@ -22,10 +36,19 @@
         }
       }
     },
+    "tablemarkOptions": {
+      "description": "markdown output format: options for tablemark\nhttps://github.com/haltcase/tablemark",
+      "type": "object"
+    },
     "delimiter": {
       "default": ",",
       "description": "CSV output format",
       "type": "string"
+    },
+    "csvHeaders": {
+      "default": false,
+      "description": "CSV output format: write the column titles to the first row",
+      "type": "boolean"
     },
     "escapeCsvFields": {
       "default": false,
@@ -33,13 +56,28 @@
       "type": "boolean"
     },
     "only": {
-      "default": "null",
-      "description": "export deps. or deps/dev-/opt-/peer- deps. falsey -> output everything",
-      "type": "object"
+      "default": null,
+      "description": "comma separated list, without spaces, of the dependency types in the report: prod, dev, opt, peer. If it is not set, the report has all of them",
+      "examples": ["prod", "prod,opt,peer"],
+      "type": ["string", "null"]
     },
     "registry": {
       "default": "https://registry.npmjs.org/",
       "description": "NPM registry URL",
+      "type": "string"
+    },
+    "useNpmrc": {
+      "default": false,
+      "description": "read the registries and their access tokens from the .npmrc file",
+      "type": "boolean"
+    },
+    "npmrc": {
+      "description": "path to the .npmrc file that useNpmrc reads, if it is not the one of the project or the user",
+      "type": "string"
+    },
+    "npmTokenEnvVar": {
+      "default": "NPM_TOKEN",
+      "description": "name of the environment variable with the access token for a private registry. The token itself must not be in this file",
       "type": "string"
     },
     "exclude": {
@@ -49,48 +87,92 @@
       },
       "type": "array"
     },
+    "excludeRegex": {
+      "default": "",
+      "description": "regular expression for the names of packages that will be excluded from the report, without a slash at the start and the end",
+      "type": "string"
+    },
     "fields": {
       "description": "fields participating in the report and their order",
       "items": {
-        "enum": [
-          "department",
-          "relatedTo",
-          "name",
-          "licensePeriod",
-          "material",
-          "licenseType",
-          "link",
-          "remoteVersion",
-          "installedVersion",
-          "author"
-        ],
-        "type": "string"
+        "anyOf": [
+          {
+            "enum": [
+              "department",
+              "relatedTo",
+              "name",
+              "licensePeriod",
+              "material",
+              "licenseType",
+              "link",
+              "installedFrom",
+              "remoteVersion",
+              "installedVersion",
+              "definedVersion",
+              "latestRemoteVersion",
+              "latestRemoteModified",
+              "author"
+            ]
+          },
+          {
+            "description": "any field of a package.json, for example homepage or repository.url",
+            "type": "string"
+          }
+        ]
       },
       "type": "array"
     },
+    "department": {
+      "$ref": "#/$defs/field",
+      "description": "title and value of the field department"
+    },
+    "relatedTo": {
+      "$ref": "#/$defs/field",
+      "description": "title and value of the field relatedTo"
+    },
+    "licensePeriod": {
+      "$ref": "#/$defs/field",
+      "description": "title and value of the field licensePeriod"
+    },
+    "material": {
+      "$ref": "#/$defs/field",
+      "description": "title and value of the field material"
+    },
     "comment": {
-      "description": "export deps. or deps/dev-/opt-/peer- deps. falsey -> output everything",
-      "properties": {
-        "label": {
-          "type": "string",
-          "default": "comment"
-        },
-        "value": {
-          "type": "string",
-          "default": ""
-        }
-      },
-      "type": "object"
+      "$ref": "#/$defs/field",
+      "deprecated": true,
+      "description": "DEPRECATED. Use the field remoteVersion instead"
     },
     "httpRetryOptions": {
+      "description": "what to do when a request to the registry fails\nhttps://github.com/sindresorhus/got/blob/main/documentation/7-retry.md",
       "properties": {
+        "limit": {
+          "description": "number of retries",
+          "type": "number",
+          "default": 5
+        },
         "delay": {
+          "deprecated": true,
+          "description": "DEPRECATED. Removed in version 5.0.0",
           "type": "number",
           "default": 1000
         },
         "maxAttempts": {
+          "deprecated": true,
+          "description": "DEPRECATED. Replaced by limit in version 6.0.0",
           "type": "number",
           "default": 5
+        }
+      },
+      "type": "object"
+    },
+    "httpTimeoutOptions": {
+      "description": "how long to wait for the registry\nhttps://github.com/sindresorhus/got/blob/main/documentation/6-timeout.md",
+      "properties": {
+        "request": {
+          "default": 30000,
+          "description": "time for a whole request in milliseconds",
+          "type": "number"
         }
       },
       "type": "object"
