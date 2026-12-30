@@ -50,9 +50,82 @@
             "uaxUrlEmail",
             "whitespace"
           ]
+        },
+        "minGram": {
+          "type": "integer",
+          "description": "Number of characters in the shortest token to create.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/tokenizers/"
+        },
+        "maxGram": {
+          "type": "integer",
+          "description": "Number of characters in the longest token to create.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/tokenizers/"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Java regular expression to match against.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/tokenizers/"
+        },
+        "group": {
+          "type": "integer",
+          "description": "Index of the group in the matching expression to extract into tokens. Use 0 to extract all groups.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/tokenizers/#regexcapturegroup"
+        },
+        "maxTokenLength": {
+          "type": "integer",
+          "default": 255,
+          "description": "Maximum number of characters in one token.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/tokenizers/"
         }
       },
       "required": ["type"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["edgeGram", "nGram"]
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "minGram": true,
+              "maxGram": true
+            },
+            "required": ["minGram", "maxGram"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "regexCaptureGroup"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "pattern": true,
+              "group": true
+            },
+            "required": ["pattern", "group"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "regexSplit"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "pattern": true
+            },
+            "required": ["pattern"]
+          }
+        }
+      ],
       "title": "Tokenizer",
       "description": "Tokenizer to use to create tokens."
     },
@@ -65,23 +138,305 @@
           "enum": [
             "asciiFolding",
             "daitchMokotoffSoundex",
+            "doubleMetaphone",
             "edgeGram",
+            "englishMinimalStemming",
+            "englishPossessive",
+            "flattenGraph",
             "icuFolding",
             "icuNormalizer",
+            "keywordRepeat",
+            "kStemming",
             "length",
             "lowercase",
             "nGram",
+            "porterStemming",
             "regex",
+            "removeDuplicates",
             "reverse",
             "shingle",
             "snowballStemming",
+            "spanishPluralStemming",
+            "stempel",
             "stopword",
-            "trim"
+            "trim",
+            "wordDelimiterGraph"
           ],
           "description": "Human-readable label that identifies this token filter type."
+        },
+        "originalTokens": {
+          "type": "string",
+          "enum": ["include", "omit"],
+          "description": "Whether to keep the original tokens in the output next to the converted ones. Defaults to omit for asciiFolding, and to include for daitchMokotoffSoundex and doubleMetaphone.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/"
+        },
+        "maxCodeLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 4,
+          "description": "Maximum length of the generated phonetic codes.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#doublemetaphone"
+        },
+        "minGram": {
+          "type": "integer",
+          "description": "Minimum length of the generated n-grams. Must not be greater than maxGram.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/"
+        },
+        "maxGram": {
+          "type": "integer",
+          "description": "Maximum length of the generated n-grams. Must not be less than minGram.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/"
+        },
+        "termNotInBounds": {
+          "type": "string",
+          "enum": ["include", "omit"],
+          "default": "omit",
+          "description": "Whether to index tokens that are shorter than minGram or longer than maxGram.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/"
+        },
+        "normalizationForm": {
+          "type": "string",
+          "enum": ["nfc", "nfd", "nfkc", "nfkd"],
+          "default": "nfc",
+          "description": "Unicode normalization form to apply.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#icunormalizer"
+        },
+        "min": {
+          "type": "integer",
+          "default": 0,
+          "description": "Minimum length of a token. Must not be greater than max.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#length"
+        },
+        "max": {
+          "type": "integer",
+          "default": 255,
+          "description": "Maximum length of a token. Must not be less than min.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#length"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regular expression to apply to each token.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#regex"
+        },
+        "replacement": {
+          "type": "string",
+          "description": "String to put in place of each match. An empty string leaves an empty token instead of deleting it.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#regex"
+        },
+        "matches": {
+          "type": "string",
+          "enum": ["all", "first"],
+          "description": "Whether to replace all matches or only the first one.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#regex"
+        },
+        "minShingleSize": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "Minimum number of tokens per shingle. Must not be greater than maxShingleSize.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#shingle"
+        },
+        "maxShingleSize": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "Maximum number of tokens per shingle. Must not be less than minShingleSize.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#shingle"
+        },
+        "stemmerName": {
+          "type": "string",
+          "enum": [
+            "arabic",
+            "armenian",
+            "basque",
+            "catalan",
+            "danish",
+            "dutch",
+            "english",
+            "estonian",
+            "finnish",
+            "french",
+            "german",
+            "german2",
+            "hungarian",
+            "irish",
+            "italian",
+            "lithuanian",
+            "norwegian",
+            "porter",
+            "portuguese",
+            "romanian",
+            "russian",
+            "spanish",
+            "swedish",
+            "turkish"
+          ],
+          "description": "Snowball stemmer to use. german2 is outdated.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#snowballstemming"
+        },
+        "tokens": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Stop words to remove.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#stopword"
+        },
+        "ignoreCase": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to ignore case when matching the stop words.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#stopword"
+        },
+        "delimiterOptions": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "generateWordParts": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to split tokens into sub-words, such as PowerShot into Power and Shot."
+            },
+            "generateNumberParts": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to split tokens into sub-numbers, such as 100-2 into 100 and 2."
+            },
+            "concatenateWords": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to join runs of sub-words, such as wi-fi into wifi."
+            },
+            "concatenateNumbers": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to join runs of sub-numbers, such as 100-2 into 1002."
+            },
+            "concatenateAll": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to join all runs, such as wi-fi-100-2 into wifi1002."
+            },
+            "preserveOriginal": {
+              "type": "boolean",
+              "description": "Whether to also output the original words."
+            },
+            "splitOnCaseChange": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to split where the letter case changes, such as camelCase into camel and Case."
+            },
+            "splitOnNumerics": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to split between letters and numbers, such as g2g into g, 2 and g."
+            },
+            "stemEnglishPossessive": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to remove trailing possessives from each sub-word, such as who's into who."
+            },
+            "ignoreKeywords": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to skip tokens that have the keyword attribute set to true."
+            }
+          },
+          "description": "Rules that determine how to split words into sub-words.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#worddelimitergraph"
+        },
+        "protectedWords": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "words": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Tokens to protect from being split."
+            },
+            "ignoreCase": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to ignore case when matching the protected words."
+            }
+          },
+          "required": ["words"],
+          "description": "Words that must not be split.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/token-filters/#worddelimitergraph"
         }
       },
       "required": ["type"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["edgeGram", "nGram"]
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "minGram": true,
+              "maxGram": true
+            },
+            "required": ["minGram", "maxGram"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "regex"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "pattern": true,
+              "replacement": true,
+              "matches": true
+            },
+            "required": ["pattern", "replacement", "matches"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "shingle"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "minShingleSize": true,
+              "maxShingleSize": true
+            },
+            "required": ["minShingleSize", "maxShingleSize"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "snowballStemming"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "stemmerName": true
+            },
+            "required": ["stemmerName"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "stopword"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "tokens": true
+            },
+            "required": ["tokens"]
+          }
+        }
+      ],
       "title": "TokenFilter"
     },
     "CharFilter": {
@@ -99,6 +454,13 @@
             "type": "string"
           },
           "description": "List that contains the HTML tags to exclude from filtering."
+        },
+        "mappings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Characters or groups of characters to replace, each with its replacement.\nhttps://www.mongodb.com/docs/search/indexes/analyzers/character-filters/#mapping"
         }
       },
       "dependencies": {
@@ -106,6 +468,13 @@
           "properties": {
             "type": {
               "enum": ["htmlStrip"]
+            }
+          }
+        },
+        "mappings": {
+          "properties": {
+            "type": {
+              "enum": ["mapping"]
             }
           }
         }

@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=../../schemas/json/lefthook.json
+output:
+  - meta
+  - summary
+  - success
+glob_matcher: doublestar
+skip_lfs: true
+no_auto_install: true
+install_non_git_hooks: true
+templates:
+  dip: ''
+
+remotes:
+  - git_url: https://github.com/evilmartians/lefthook
+    ref: v2.0.0
+    configs:
+      - examples/lefthook.yml
+    refetch_frequency: 24h
+
+pre-commit:
+  parallel: true
+  fail_on_changes: ci
+  fail_on_changes_diff: true
+  exclude_tags: frontend
+  exclude:
+    - vendor/**
+  skip: merge
+  setup:
+    - run: command -v golangci-lint
+  jobs:
+    - name: lint
+      run: yarn eslint {staged_files}
+      glob: '**/*.{js,ts}'
+      file_types:
+        - text
+      skip:
+        - ref: main
+        - run: test ${SKIP_ME} -eq 1
+        - rebase
+      only:
+        - merge
+    - script: check-python-files.sh
+      runner: bash
+      args: '{staged_files}'
+      glob: '*.py'
+    - group:
+        piped: true
+        root: frontend/
+        env:
+          CI: '1'
+        jobs:
+          - run: yarn build
+          - run: yarn test
+
+commit-msg:
+  exclude_tags:
+    - frontend
+    - documentation
+  scripts:
+    check.sh:
+      runner: bash
+      args: '{1}'
+      priority: 1
+
+pre-push:
+  jobs:
+    - name: typecheck
+      run: yarn tsc
+      timeout: 60s
+      glob:
+        - '*.ts'
+        - '*.tsx'
+      file_types: text
+    - group:
+        jobs:
+          - run: yarn lint
+            glob: '*.js'
+            file_types:
+              - text
+              - executable

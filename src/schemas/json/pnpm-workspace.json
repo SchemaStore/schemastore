@@ -122,6 +122,50 @@
       "items": {
         "type": "string"
       }
+    },
+    "permissionRule": {
+      "$comment": "https://pnpm.io/settings/build#permissions",
+      "description": "The capabilities a dependency is allowed to use.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "description": "The package may run its build scripts. Outranks the package's allowBuilds entry.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "skills": {
+          "description": "pnpm may link the agent skills the package ships into the project's agent skill directories. true links every skill the package ships, false links none, and a list of skill names links exactly those. A skill outside the list is not offered for approval again. The list form was added in pnpm v12.18.0.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "permissionRules": {
+      "$comment": "https://pnpm.io/settings/build#permissions",
+      "description": "What each dependency may do, keyed by package. The keys have the same forms as the keys of allowBuilds.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/permissionRule"
+      }
     }
   },
   "properties": {
@@ -504,11 +548,57 @@
       }
     },
     "patchedDependencies": {
-      "description": "A list of dependencies that are patched.",
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
+      "description": "A map of dependencies to patch files, or an object that configures patch rules and unused-patch handling.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "unused": {
+              "description": "How pnpm handles patches that match no installed package. error (the default) fails the install, warn reports it, ignore keeps the patch silently, and prune removes the patch entry and patch file.",
+              "type": "string",
+              "enum": ["error", "warn", "ignore", "prune"],
+              "default": "error"
+            },
+            "rules": {
+              "description": "Patch selectors and their patch files or per-patch settings.",
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "unused": {
+                        "type": "string",
+                        "enum": ["error", "warn", "ignore", "prune"]
+                      },
+                      "fixes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "allowUnusedPatches": {
       "description": "When true, installation won't fail if some of the patches from the \"patchedDependencies\" field were not applied. (Previously named \"allowNonAppliedPatches\")",
@@ -526,7 +616,7 @@
       "type": "object",
       "properties": {
         "ignoreDeps": {
-          "description": "A list of dependency name patterns that pnpm update and pnpm outdated should skip.",
+          "description": "A list of package name patterns that pnpm update and pnpm outdated should skip. Patterns also apply to GitHub Actions checked with update.githubActions or pnpm update --include-github-actions, such as actions/checkout or actions/*. GitHub Actions support was added in pnpm v12.30.0.",
           "type": "array",
           "items": {
             "type": "string"
@@ -1949,41 +2039,27 @@
     },
     "permissions": {
       "description": "What each dependency may do, keyed by package. The keys have the same forms as the keys of allowBuilds. false records a denial, so the package is not offered for approval again. pnpm approve writes these entries. Added in pnpm v12.11.0.",
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "build": {
-            "description": "The package may run its build scripts. Outranks the package's allowBuilds entry.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "skills": {
-            "description": "pnpm may link the agent skills the package ships into the project's agent skill directories. true links every skill the package ships, false links none, and a list of skill names links exactly those. A skill outside the list is not offered for approval again. The list form was added in pnpm v12.18.0.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
+      "oneOf": [
+        {
+          "$ref": "#/definitions/permissionRules"
+        },
+        {
+          "$comment": "https://pnpm.io/settings/build#permissionsrules-and-permissionsunused",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "unused": {
+              "description": "How pnpm handles selectors in permissions or allowBuilds that match no dependency during a full workspace resolution. warn (the default) reports them; ignore keeps the entries for future installs; prune removes unused permissions and allowBuilds entries.",
+              "type": "string",
+              "enum": ["warn", "ignore", "prune"]
+            },
+            "rules": {
+              "$ref": "#/definitions/permissionRules"
+            }
           }
         }
-      }
+      ]
     },
     "skills": {
       "description": "Agent skills that approved dependencies ship. Added in pnpm v12.11.0.",

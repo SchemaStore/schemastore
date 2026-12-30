@@ -1,22 +1,78 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://json.schemastore.org/replit.json",
-  "additionalProperties": false,
-  "description": "https://docs.replit.com/programming-ide/configuring-repl",
-  "properties": {
-    "run": {
-      "description": "Command to run REPL",
+  "definitions": {
+    "command": {
       "anyOf": [
         {
+          "description": "Shell command",
           "type": "string"
         },
         {
+          "description": "Command and its arguments",
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        {
+          "description": "Command with environment variables",
+          "type": "object",
+          "properties": {
+            "args": {
+              "description": "Command and its arguments",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "env": {
+              "description": "Environment variables",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
         }
       ]
+    }
+  },
+  "description": "https://docs.replit.com/features/project-setup/configuration",
+  "properties": {
+    "run": {
+      "$ref": "#/definitions/command",
+      "description": "Command that the Run button executes"
+    },
+    "build": {
+      "$ref": "#/definitions/command",
+      "description": "Command that runs before the run command, for example to compile TypeScript"
+    },
+    "compile": {
+      "$ref": "#/definitions/command",
+      "description": "Command that runs before the run command, used for compiled languages such as C++"
+    },
+    "onBoot": {
+      "$ref": "#/definitions/command",
+      "description": "Command that runs when the Replit App boots"
+    },
+    "entrypoint": {
+      "description": "Main file, which runs if there is no run command and opens in the editor by default",
+      "type": "string"
+    },
+    "modules": {
+      "description": "Versions of languages and other major dependencies, for example \"python-3.11\"",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "hidden": {
+      "description": "Files and folders to hide in the file tree by default",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
     "language": {
       "$comment": "List is taken from https://replit.com/talk/learn/How-to-Get-a-List-of-All-Replit-Langauges/34411",
@@ -115,7 +171,8 @@
         "testj_beta",
         "scala",
         "riddlejs",
-        "java_maven"
+        "java_maven",
+        "nix"
       ]
     },
     "audio": {
@@ -152,19 +209,27 @@
         },
         "language": {
           "description": "Language name",
-          "type": "string",
-          "enum": [
-            "python-python3-poetry",
-            "python-python2-poetry",
-            "nodejs-npm",
-            "nodejs-yarn",
-            "ruby-bundler",
-            "elisp-cask",
-            "dart-pub",
-            "java-maven",
-            "rlang",
-            "dotnet",
-            "rust"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "enum": [
+                "python3",
+                "nodejs",
+                "python-python3-poetry",
+                "python-python2-poetry",
+                "nodejs-npm",
+                "nodejs-yarn",
+                "ruby-bundler",
+                "elisp-cask",
+                "dart-pub",
+                "java-maven",
+                "rlang",
+                "dotnet",
+                "rust"
+              ]
+            }
           ]
         },
         "features": {
@@ -178,12 +243,14 @@
             "guessImports": {
               "description": "Enable/disable guessing required packages",
               "type": "boolean"
+            },
+            "enabledForHosting": {
+              "description": "Whether hosting the app runs a package installation",
+              "type": "boolean"
             }
-          },
-          "additionalProperties": false
+          }
         }
-      },
-      "additionalProperties": false
+      }
     },
     "languages": {
       "description": "Language configuration",
@@ -203,17 +270,176 @@
               "type": "object",
               "properties": {
                 "start": {
-                  "description": "Command to run server",
-                  "type": "string"
+                  "$ref": "#/definitions/command",
+                  "description": "Command to run server"
                 }
-              },
-              "additionalProperties": false
+              }
+            },
+            "pattern": {
+              "description": "UNDOCUMENTED. Glob for the files of this language",
+              "type": "string"
             }
-          },
-          "additionalProperties": false
+          }
         }
-      },
-      "additionalProperties": false
+      }
+    },
+    "nix": {
+      "description": "Nix settings for system dependencies",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "description": "Nix channel, which decides the versions of system dependencies, for example \"stable-24_05\"",
+          "type": "string"
+        },
+        "packages": {
+          "description": "Nix packages to install",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ports": {
+      "description": "Ports to expose\nhttps://docs.replit.com/features/project-setup/ports",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["localPort"],
+        "properties": {
+          "localPort": {
+            "description": "Port that the app listens on",
+            "type": "integer"
+          },
+          "externalPort": {
+            "description": "Public port. Without it the local port isn't exposed",
+            "type": "integer"
+          },
+          "exposeLocalhost": {
+            "description": "Whether a port that listens on localhost can be exposed",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "unitTest": {
+      "description": "Unit test settings",
+      "type": "object",
+      "properties": {
+        "language": {
+          "description": "Language of the unit tests, for example \"python3\"",
+          "type": "string"
+        }
+      }
+    },
+    "gitHubImport": {
+      "description": "Settings for importing the project from GitHub",
+      "type": "object",
+      "properties": {
+        "requiredFiles": {
+          "description": "Files that must be there after the import",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "deployment": {
+      "description": "Settings for building and publishing the app\nhttps://docs.replit.com/features/project-setup/configuration#deployment-configuration",
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/definitions/command",
+          "description": "Command that starts the published app"
+        },
+        "build": {
+          "$ref": "#/definitions/command",
+          "description": "Command that runs before the app is published"
+        },
+        "postBuild": {
+          "$ref": "#/definitions/command",
+          "description": "Command that runs after every build step has finished"
+        },
+        "deploymentTarget": {
+          "description": "Deployment type. The values cloudrun and gce are deprecated",
+          "type": "string",
+          "enum": ["autoscale", "vm", "static", "scheduled", "cloudrun", "gce"]
+        },
+        "ignorePorts": {
+          "description": "Whether a deployment succeeds without an open port",
+          "type": "boolean"
+        },
+        "publicDir": {
+          "description": "Folder that a static deployment serves",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Files to leave out of the published app, in .dockerignore syntax",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "preservedSymlinks": {
+          "description": "Symlinks to publish as links instead of copies",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "responseHeaders": {
+          "description": "HTTP headers that a static deployment adds to matching paths\nhttps://docs.replit.com/features/deployment-customization/static-deployments-advanced",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "name", "value"],
+            "properties": {
+              "path": {
+                "description": "URL path pattern",
+                "type": "string"
+              },
+              "name": {
+                "description": "Header name",
+                "type": "string"
+              },
+              "value": {
+                "description": "Header value",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "rewrites": {
+          "description": "URL rewrites of a static deployment\nhttps://docs.replit.com/features/deployment-customization/static-deployments-advanced",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "properties": {
+              "from": {
+                "description": "URL path pattern",
+                "type": "string"
+              },
+              "to": {
+                "description": "Path of the file to serve",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "database": {
+          "description": "Settings for the production database",
+          "type": "object",
+          "properties": {
+            "replitManagedMigrations": {
+              "description": "Whether publishing changes the schema of the production database",
+              "type": "boolean",
+              "default": true
+            }
+          }
+        }
+      }
     }
   },
   "title": "Repl.it config schema (.replit)",

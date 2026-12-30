@@ -5,6 +5,49 @@
   "description": "Bun configuration schema for `bunfig.toml`.\nhttps://bun.com/docs/runtime/bunfig",
   "additionalProperties": true,
   "type": "object",
+  "definitions": {
+    "lintSeverity": {
+      "description": "`\"off\"`, `\"warn\"`, `\"error\"`, or the matching number",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": ["off", "warn", "error"]
+        },
+        {
+          "type": "integer",
+          "enum": [0, 1, 2]
+        }
+      ]
+    },
+    "lintRuleSetting": {
+      "description": "A severity, or an array of a severity followed by the options of the rule",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/lintSeverity"
+        },
+        {
+          "type": "array",
+          "minItems": 1
+        }
+      ]
+    },
+    "lintGlobal": {
+      "description": "A global is `\"readonly\"`, `\"writable\"`, or `\"off\"`. As in ESLint, `true` means writable and `false` readonly",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": ["readonly", "writable", "off"]
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "lintFixType": {
+      "type": "string",
+      "enum": ["directive", "problem", "suggestion", "layout"]
+    }
+  },
   "properties": {
     "preload": {
       "$comment": "https://bun.sh/docs/runtime/bunfig#preload",
@@ -100,7 +143,12 @@
           "mts",
           "node",
           "txt",
-          "markdown"
+          "markdown",
+          "local-css",
+          "global-css",
+          "binary",
+          "empty",
+          "copy"
         ]
       }
     },
@@ -242,6 +290,60 @@
           "enum": ["bun", "vitest"],
           "default": "bun"
         },
+        "reactCompiler": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-reactcompiler",
+          "description": "Compile components and hooks with Bun's built-in React Compiler. Experimental. `true` compiles every JavaScript and TypeScript file except test files, preload scripts and `node_modules`. A folder, a glob pattern or an array of them compiles only the files in them. A table with `include` and `exclude` compiles the files that `include` matches and `exclude` doesn't. Default `false`. Equivalent to the `--react-compiler` flag\nhttps://bun.com/docs/runtime/bunfig#test-reactcompiler",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "include": {
+                  "description": "Folders or glob patterns of the files to compile",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                "exclude": {
+                  "description": "Folders or glob patterns of the files not to compile",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "default": false,
+          "examples": [true, ["src", "packages/ui"]]
+        },
         "preload": {
           "$comment": "https://bun.sh/docs/runtime/bunfig#test-preload",
           "description": "Same as the top-level `preload` field, but only applies to `bun test`\nhttps://bun.sh/docs/runtime/bunfig#test-preload",
@@ -374,6 +476,35 @@
           "default": 0,
           "examples": [3]
         },
+        "clearMocks": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "description": "Clear every mock function's calls and results before each test, like `vi.clearAllMocks()`. Default `false`, or `true` for tests that use `test` from `\"vitest\"`\nhttps://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "type": "boolean"
+        },
+        "mockReset": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "description": "Call `vi.resetAllMocks()` before each test. Default `false`\nhttps://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "type": "boolean",
+          "default": false
+        },
+        "restoreMocks": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "description": "Call `vi.restoreAllMocks()` before each test. Default `false`\nhttps://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "type": "boolean",
+          "default": false
+        },
+        "unstubEnvs": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "description": "Call `vi.unstubAllEnvs()` before each test. Default `false`\nhttps://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "type": "boolean",
+          "default": false
+        },
+        "unstubGlobals": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "description": "Call `vi.unstubAllGlobals()` before each test. Default `false`\nhttps://bun.com/docs/runtime/bunfig#test-clearmocks",
+          "type": "boolean",
+          "default": false
+        },
         "concurrentTestGlob": {
           "$comment": "https://bun.com/docs/test/configuration#concurrenttestglob",
           "description": "Select test files that run tests concurrently. Use one glob or an array of globs.\nhttps://bun.com/docs/test/configuration#concurrenttestglob",
@@ -410,6 +541,13 @@
               "description": "Enable JUnit XML reporting and set the output file path.\nhttps://bun.sh/docs/runtime/bunfig#test-reporter-junit",
               "type": "string",
               "examples": ["test-results.xml"]
+            },
+            "junitSuites": {
+              "$comment": "https://bun.com/docs/runtime/bunfig#test-reporter-junitsuites",
+              "description": "How the JUnit report represents `describe` blocks. `\"nested\"` gives each block its own `<testsuite>` inside its file's `<testsuite>`. `\"flat\"` gives each file one `<testsuite>` and prefixes each test's name with the names of its blocks. Equivalent to the `--reporter-junit-suites` flag\nhttps://bun.com/docs/runtime/bunfig#test-reporter-junitsuites",
+              "type": "string",
+              "enum": ["nested", "flat"],
+              "default": "nested"
             }
           }
         },
@@ -420,6 +558,1089 @@
           "minimum": 0,
           "default": 5000,
           "examples": [5000]
+        }
+      }
+    },
+    "lint": {
+      "$comment": "https://bun.com/docs/runtime/bunfig#linter",
+      "description": "Configure `bun lint`. Every flag that makes sense as a default is also a key, in camelCase. The command line wins over `bunfig.toml`\nhttps://bun.com/docs/runtime/bunfig#linter",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-rules",
+          "description": "Set a rule to `\"off\"`, `\"warn\"`, or `\"error\"`. To pass options, use an array. Use `*` as the rule name, like `\"unicorn/*\"`, to turn off every rule of a plugin. A wildcard can only be `\"off\"`\nhttps://bun.com/docs/runtime/bunfig#lint-rules",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/lintRuleSetting"
+          },
+          "examples": [
+            {
+              "no-console": "warn",
+              "eqeqeq": ["error", "smart"],
+              "jsx-a11y/*": "off"
+            }
+          ]
+        },
+        "plugins": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-plugins",
+          "description": "Load ESLint plugins: paths, relative to `bunfig.toml`, or package names. An entry can also be a table with a `specifier` and the `name` to use as the prefix of its rules, as in oxlint's `jsPlugins`\nhttps://bun.com/docs/runtime/bunfig#lint-plugins",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["specifier"],
+                "properties": {
+                  "specifier": {
+                    "description": "A path, or the name of a package",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The prefix for the plugin's rules, if it differs from the plugin's own name",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "examples": [["./lint/plugin.js", "eslint-plugin-perfectionist"]]
+        },
+        "categories": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-categories",
+          "description": "Set a whole category of rules at once. `[lint.rules]` wins over a category\nhttps://bun.com/docs/runtime/bunfig#lint-categories",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "correctness": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Code that is wrong or useless"
+            },
+            "suspicious": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Code that is probably wrong or useless"
+            },
+            "pedantic": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Strict checks, with some false positives"
+            },
+            "perf": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Code that could run faster"
+            },
+            "style": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Code that could be more idiomatic"
+            },
+            "restriction": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Language features and patterns you want to ban"
+            },
+            "nursery": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "New rules that are still changing"
+            },
+            "all": {
+              "$ref": "#/definitions/lintSeverity",
+              "description": "Every category at once"
+            }
+          }
+        },
+        "overrides": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-overrides",
+          "description": "Use different rules for some files. Later overrides win over earlier ones, and all of them win over `[lint.rules]`\nhttps://bun.com/docs/runtime/bunfig#lint-overrides",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["files"],
+            "properties": {
+              "files": {
+                "description": "Globs of the files that the override applies to, relative to `bunfig.toml`. A glob without a slash matches the file name in any directory",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "excludeFiles": {
+                "description": "Globs of the files that the override skips",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "rules": {
+                "$ref": "#/properties/lint/properties/rules"
+              },
+              "globals": {
+                "$ref": "#/properties/lint/properties/globals"
+              },
+              "settings": {
+                "$ref": "#/properties/lint/properties/settings"
+              }
+            }
+          }
+        },
+        "globals": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-globals",
+          "description": "Declare global variables, so that `no-undef` accepts them\nhttps://bun.com/docs/runtime/bunfig#lint-globals",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/lintGlobal"
+          },
+          "examples": [
+            {
+              "MY_GLOBAL": "readonly"
+            }
+          ]
+        },
+        "settings": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-settings",
+          "description": "Settings that rules share, such as the React version. The same as `settings` in an ESLint or oxlint config\nhttps://bun.com/docs/runtime/bunfig#lint-settings",
+          "type": "object",
+          "examples": [
+            {
+              "react": {
+                "version": "18.2"
+              }
+            }
+          ]
+        },
+        "ignorePatterns": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-ignorepatterns",
+          "description": "Skip the files that match. Each pattern is a line of a `.gitignore` next to `bunfig.toml`. `bun lint` already skips `node_modules` and everything in `.gitignore`. Equivalent to the `--ignore-pattern` flag\nhttps://bun.com/docs/runtime/bunfig#lint-ignorepatterns",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "examples": [["vendor/", "**/*.gen.ts"]]
+        },
+        "typeAware": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-typeaware",
+          "description": "Turn on typescript-eslint's recommended type-aware rules, such as `@typescript-eslint/no-floating-promises`. `false` skips every type-aware rule. Equivalent to the `--type-aware` and `--no-type-aware` flags\nhttps://bun.com/docs/runtime/bunfig#lint-typeaware",
+          "type": "boolean",
+          "default": false
+        },
+        "typeCheck": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-typecheck",
+          "description": "Also report type errors, like `bun check`. Equivalent to the `--type-check` flag\nhttps://bun.com/docs/runtime/bunfig#lint-typecheck",
+          "type": "boolean",
+          "default": false
+        },
+        "tsconfig": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Use this tsconfig.json instead of the nearest one. Equivalent to the `--tsconfig` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string",
+          "examples": ["./tsconfig.lint.json"]
+        },
+        "project": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "The same as `tsconfig`. Equivalent to the `--project` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string"
+        },
+        "inferGlobals": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Also treat what the project's types declare as globals. Equivalent to the `--infer-globals` and `--no-infer-globals` flags\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "maxWarnings": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#lint-maxwarnings",
+          "description": "Exit with code `1` if there are more warnings than this. By default, warnings never fail a run. Equivalent to the `--max-warnings` flag\nhttps://bun.com/docs/runtime/bunfig#lint-maxwarnings",
+          "type": "integer",
+          "examples": [0]
+        },
+        "denyWarnings": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Exit with code `1` if there are warnings. Equivalent to the `--deny-warnings` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "quiet": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Report errors only. Equivalent to the `--quiet` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "verbose": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Print every note. Equivalent to the `--verbose` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "silent": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Print no problems. Equivalent to the `--silent` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "format": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "The format of the report. Equivalent to the `-f` and `--format` flags\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string",
+          "examples": [
+            "pretty",
+            "stylish",
+            "json",
+            "json-with-metadata",
+            "unix",
+            "github",
+            "agent",
+            "checkstyle",
+            "junit",
+            "gitlab",
+            "sarif"
+          ]
+        },
+        "all": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Show every problem. Equivalent to the `--all` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "threads": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Number of threads. Default: one per CPU core. Equivalent to the `--threads` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "integer"
+        },
+        "inlineConfig": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set to `false` to ignore config comments in files. Equivalent to the `--no-inline-config` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "reportUnusedDisableDirectives": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Report `eslint-disable` comments that disable nothing: `true`, or the severity to report them with. Equivalent to the `--report-unused-disable-directives` and `--report-unused-disable-directives-severity` flags\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/lintSeverity"
+            }
+          ]
+        },
+        "reportUnusedInlineConfigs": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "$ref": "#/definitions/lintSeverity",
+          "description": "Report config comments that change nothing, with this severity. Equivalent to the `--report-unused-inline-configs` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys"
+        },
+        "fixType": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Only apply fixes from rules of these types. Equivalent to the `--fix-type` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/lintFixType"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/lintFixType"
+              }
+            }
+          ]
+        },
+        "config": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Use this config file instead of looking for one. Equivalent to the `-c` and `--config` flags\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string"
+        },
+        "configLookup": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set to `false` to not look for a config file. Equivalent to the `--no-config-lookup` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "flavor": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Use the `eslint` or the `oxlint` config in a project that has both. Equivalent to the `--flavor` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string",
+          "enum": ["eslint", "oxlint"]
+        },
+        "disableNestedConfig": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Use the config file in the working directory for every file. Equivalent to the `--disable-nested-config` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "allowUnsupported": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Warn instead of failing when the config has a rule or file that is not supported. Equivalent to the `--allow-unsupported` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "nativePluginRules": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Of the ESLint plugins a config loads, run only these natively. `true` (the default) runs all of them natively, `false` none. Equivalent to the `--native-plugin-rules` and `--no-native-plugin-rules` flags\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "examples": [["import", "react-hooks"]]
+        },
+        "parserOptions": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set parser options. Equivalent to the `--parser-options` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "object",
+          "examples": [
+            {
+              "projectService": true
+            }
+          ]
+        },
+        "ext": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Also lint files with these extensions. Equivalent to the `--ext` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "ignore": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set to `false` to not skip ignored files. Equivalent to the `--no-ignore` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "ignorePath": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Read ignore patterns from this file instead of `.eslintignore`. Equivalent to the `--ignore-path` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string"
+        },
+        "warnIgnored": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set to `false` to not warn about ignored files passed on the command line. Equivalent to the `--no-warn-ignored` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "errorOnUnmatchedPattern": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Set to `false` to not fail when an argument matches no file. Equivalent to the `--no-error-on-unmatched-pattern` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "passOnNoPatterns": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Exit with 0 when there are no arguments, instead of linting `.`. Equivalent to the `--pass-on-no-patterns` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "exitOnFatalError": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Exit with 2 if a file cannot be parsed. Equivalent to the `--exit-on-fatal-error` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        },
+        "suppressionsLocation": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Use this file instead of `eslint-suppressions.json`. Equivalent to the `--suppressions-location` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "string"
+        },
+        "passOnUnprunedSuppressions": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#all-keys",
+          "description": "Do not fail when the suppressions file has errors that no longer occur. Equivalent to the `--pass-on-unpruned-suppressions` flag\nhttps://bun.com/docs/runtime/bunfig#all-keys",
+          "type": "boolean"
+        }
+      }
+    },
+    "fmt": {
+      "$comment": "https://bun.com/docs/runtime/bunfig#formatter",
+      "description": "Configure `bun fmt`. Any flag that makes sense as a default has a key: its name in camelCase. The command line wins over `bunfig.toml`\nhttps://bun.com/docs/runtime/bunfig#formatter",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "printWidth": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Wrap lines at this column. Default `80`\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "integer",
+          "default": 80
+        },
+        "tabWidth": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Spaces per indentation level. Default `2`\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "integer",
+          "default": 2
+        },
+        "useTabs": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Indent with tabs\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "semi": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Print semicolons\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": true
+        },
+        "singleQuote": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Use single quotes\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "jsxSingleQuote": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Use single quotes in JSX\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "quoteProps": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Quote object keys\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["as-needed", "consistent", "preserve"],
+          "default": "as-needed"
+        },
+        "trailingComma": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Print trailing commas\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["all", "es5", "none"],
+          "default": "all"
+        },
+        "bracketSpacing": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Print spaces between brackets in object literals: `{ a }` or `{a}`\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": true
+        },
+        "bracketSameLine": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Put the `>` of a multi-line element at the end of the last line\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "arrowParens": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "`(x) => x` or, with `\"avoid\"`, `x => x`\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["always", "avoid"],
+          "default": "always"
+        },
+        "objectWrap": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "`\"collapse\"` puts an object on one line whenever it fits\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["preserve", "collapse"],
+          "default": "preserve"
+        },
+        "singleAttributePerLine": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "One attribute per line in HTML, Vue, and JSX\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "proseWrap": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Wrap Markdown text\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["always", "never", "preserve"],
+          "default": "preserve"
+        },
+        "endOfLine": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Line endings\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["lf", "crlf", "cr", "auto"],
+          "default": "lf"
+        },
+        "htmlWhitespaceSensitivity": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "How whitespace in HTML is treated\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["css", "strict", "ignore"],
+          "default": "css"
+        },
+        "vueIndentScriptAndStyle": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Indent the code in `<script>` and `<style>` of Vue files\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "embeddedLanguageFormatting": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "`\"off\"` leaves embedded code alone, like CSS in a template literal\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["auto", "off"],
+          "default": "auto"
+        },
+        "experimentalTernaries": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "Prettier's new style for nested ternaries\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "boolean",
+          "default": false
+        },
+        "experimentalOperatorPosition": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#style-options",
+          "description": "`\"start\"` puts a binary operator at the start of the next line\nhttps://bun.com/docs/runtime/bunfig#style-options",
+          "type": "string",
+          "enum": ["end", "start"],
+          "default": "end"
+        },
+        "requirePragma": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Only format files that start with a `@format` or `@prettier` comment. Equivalent to the `--require-pragma` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "checkIgnorePragma": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Skip files that start with a `@noformat` or `@noprettier` comment. Equivalent to the `--check-ignore-pragma` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "insertPragma": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Put a `@format` comment at the top of formatted files. Equivalent to the `--insert-pragma` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "insertFinalNewline": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "End files with a newline. Default `true`. Equivalent to the `--no-insert-final-newline` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean",
+          "default": true
+        },
+        "sortImports": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-sortimports",
+          "description": "Sort, group, and merge imports. Use a table to change the groups. Default `false`\nhttps://bun.com/docs/runtime/bunfig#format-sortimports",
+          "default": false,
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "groups": {
+                  "description": "The order of the groups. A nested array merges several groups into one",
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "examples": [
+                    [
+                      "builtin",
+                      "external",
+                      ["internal", "subpath"],
+                      ["parent", "sibling", "index"],
+                      "style",
+                      "unknown"
+                    ]
+                  ]
+                },
+                "customGroups": {
+                  "description": "Your own groups",
+                  "type": "array",
+                  "default": [],
+                  "examples": [
+                    [
+                      {
+                        "groupName": "ui",
+                        "elementNamePattern": ["@acme/ui/**"]
+                      }
+                    ]
+                  ]
+                },
+                "internalPattern": {
+                  "description": "The prefixes that count as `internal`",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": ["~/", "@/", "#"]
+                },
+                "newlinesBetween": {
+                  "description": "A blank line between groups",
+                  "type": "boolean",
+                  "default": true
+                },
+                "order": {
+                  "description": "The sort order",
+                  "type": "string",
+                  "enum": ["asc", "desc"],
+                  "default": "asc"
+                },
+                "ignoreCase": {
+                  "description": "`a` and `A` sort together",
+                  "type": "boolean",
+                  "default": true
+                },
+                "sortSideEffects": {
+                  "description": "Also move side-effect imports, like `import \"./setup\"`",
+                  "type": "boolean",
+                  "default": false
+                },
+                "partitionByComment": {
+                  "description": "Sort the imports before and after a comment line separately",
+                  "type": "boolean",
+                  "default": false
+                },
+                "partitionByNewline": {
+                  "description": "Sort the imports before and after a blank line separately. Needs `newlinesBetween = false`",
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          ]
+        },
+        "sortTailwindcss": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-sorttailwindcss",
+          "description": "Sort Tailwind CSS classes with the project's `tailwindcss`, version 3 or 4. Default `false`\nhttps://bun.com/docs/runtime/bunfig#format-sorttailwindcss",
+          "default": false,
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "stylesheet": {
+                  "description": "Tailwind 4: the CSS file that imports Tailwind",
+                  "type": "string",
+                  "examples": ["./src/app.css"]
+                },
+                "config": {
+                  "description": "Tailwind 3: the path of `tailwind.config.js`",
+                  "type": "string"
+                },
+                "functions": {
+                  "description": "Sort the strings passed to these functions. Replaces the default list",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [
+                    "clsx",
+                    "cn",
+                    "cva",
+                    "cx",
+                    "classNames",
+                    "classnames",
+                    "twMerge",
+                    "twJoin",
+                    "tv"
+                  ]
+                },
+                "attributes": {
+                  "description": "Sort these attributes too, besides `class` and `className`",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "preserveWhitespace": {
+                  "description": "Keep the whitespace between classes",
+                  "type": "boolean"
+                },
+                "preserveDuplicates": {
+                  "description": "Keep duplicate classes",
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "sortPackageJson": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-sortpackagejson",
+          "description": "Sort the keys of `package.json`. Default `false`\nhttps://bun.com/docs/runtime/bunfig#format-sortpackagejson",
+          "default": false,
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sortScripts": {
+                  "description": "Sort `scripts` by name too",
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "jsdoc": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-jsdoc",
+          "description": "Format JSDoc comments. Default `false`\nhttps://bun.com/docs/runtime/bunfig#format-jsdoc",
+          "default": false,
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "capitalizeDescriptions": {
+                  "description": "Start descriptions with a capital letter",
+                  "type": "boolean",
+                  "default": true
+                },
+                "descriptionWithDot": {
+                  "description": "End descriptions with a period",
+                  "type": "boolean",
+                  "default": false
+                },
+                "descriptionTag": {
+                  "description": "Put `@description` before the description",
+                  "type": "boolean",
+                  "default": false
+                },
+                "addDefaultToDescription": {
+                  "description": "Add the default value of an optional `@param` to its description",
+                  "type": "boolean",
+                  "default": true
+                },
+                "commentLineStrategy": {
+                  "description": "Put a short comment on one line",
+                  "type": "string",
+                  "enum": ["singleLine", "multiline", "keep"],
+                  "default": "singleLine"
+                },
+                "separateTagGroups": {
+                  "description": "A blank line between different tags",
+                  "type": "boolean",
+                  "default": false
+                },
+                "separateReturnsFromParam": {
+                  "description": "A blank line between `@param` and `@returns`",
+                  "type": "boolean",
+                  "default": false
+                },
+                "bracketSpacing": {
+                  "description": "`{ number }` instead of `{number}`",
+                  "type": "boolean",
+                  "default": false
+                },
+                "preferCodeFences": {
+                  "description": "Turn indented code into a fenced code block",
+                  "type": "boolean",
+                  "default": false
+                },
+                "lineWrappingStyle": {
+                  "description": "`\"balance\"` makes wrapped lines about the same length",
+                  "type": "string",
+                  "enum": ["greedy", "balance"],
+                  "default": "greedy"
+                },
+                "keepUnparsableExampleIndent": {
+                  "description": "Keep the indentation of an `@example` that doesn't parse",
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          ]
+        },
+        "svelte": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-svelte",
+          "description": "Format Svelte components. `false` leaves `.svelte` files alone, and the Svelte code blocks in Markdown. Default `true`, unless a Prettier or oxfmt config says otherwise\nhttps://bun.com/docs/runtime/bunfig#format-svelte",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sortOrder": {
+                  "description": "The order of `<svelte:options>`, the scripts, the markup, and the styles. `\"none\"` keeps it",
+                  "type": "string",
+                  "pattern": "^(none|(options|scripts|markup|styles)(-(options|scripts|markup|styles)){3})$",
+                  "default": "options-scripts-markup-styles"
+                },
+                "allowShorthand": {
+                  "description": "Print `a={a}` as `{a}`",
+                  "type": "boolean",
+                  "default": true
+                },
+                "indentScriptAndStyle": {
+                  "description": "Indent the code in `<script>` and `<style>`",
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          ]
+        },
+        "ignorePatterns": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-ignorepatterns",
+          "description": "`bun fmt` already skips `node_modules` and everything in `.gitignore`. Skip the files that match too. Equivalent to the `--ignore-pattern` flag\nhttps://bun.com/docs/runtime/bunfig#format-ignorepatterns",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "examples": [["vendor/", "**/*.gen.ts"]]
+        },
+        "overrides": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#format-overrides",
+          "description": "Different options for some files. Later entries win over earlier ones, and a flag wins over all of them\nhttps://bun.com/docs/runtime/bunfig#format-overrides",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["files"],
+            "properties": {
+              "files": {
+                "description": "Globs of the files that the override applies to, relative to `bunfig.toml`. A glob without a slash matches the file name in any directory",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "excludeFiles": {
+                "description": "Globs of the files that the override skips",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "options": {
+                "description": "The style options, `sortImports`, `sortTailwindcss`, `sortPackageJson`, `jsdoc`, `svelte`, and `parser`",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "printWidth": {
+                    "$ref": "#/properties/fmt/properties/printWidth"
+                  },
+                  "tabWidth": {
+                    "$ref": "#/properties/fmt/properties/tabWidth"
+                  },
+                  "useTabs": {
+                    "$ref": "#/properties/fmt/properties/useTabs"
+                  },
+                  "semi": {
+                    "$ref": "#/properties/fmt/properties/semi"
+                  },
+                  "singleQuote": {
+                    "$ref": "#/properties/fmt/properties/singleQuote"
+                  },
+                  "jsxSingleQuote": {
+                    "$ref": "#/properties/fmt/properties/jsxSingleQuote"
+                  },
+                  "quoteProps": {
+                    "$ref": "#/properties/fmt/properties/quoteProps"
+                  },
+                  "trailingComma": {
+                    "$ref": "#/properties/fmt/properties/trailingComma"
+                  },
+                  "bracketSpacing": {
+                    "$ref": "#/properties/fmt/properties/bracketSpacing"
+                  },
+                  "bracketSameLine": {
+                    "$ref": "#/properties/fmt/properties/bracketSameLine"
+                  },
+                  "arrowParens": {
+                    "$ref": "#/properties/fmt/properties/arrowParens"
+                  },
+                  "objectWrap": {
+                    "$ref": "#/properties/fmt/properties/objectWrap"
+                  },
+                  "singleAttributePerLine": {
+                    "$ref": "#/properties/fmt/properties/singleAttributePerLine"
+                  },
+                  "proseWrap": {
+                    "$ref": "#/properties/fmt/properties/proseWrap"
+                  },
+                  "endOfLine": {
+                    "$ref": "#/properties/fmt/properties/endOfLine"
+                  },
+                  "htmlWhitespaceSensitivity": {
+                    "$ref": "#/properties/fmt/properties/htmlWhitespaceSensitivity"
+                  },
+                  "vueIndentScriptAndStyle": {
+                    "$ref": "#/properties/fmt/properties/vueIndentScriptAndStyle"
+                  },
+                  "embeddedLanguageFormatting": {
+                    "$ref": "#/properties/fmt/properties/embeddedLanguageFormatting"
+                  },
+                  "experimentalTernaries": {
+                    "$ref": "#/properties/fmt/properties/experimentalTernaries"
+                  },
+                  "experimentalOperatorPosition": {
+                    "$ref": "#/properties/fmt/properties/experimentalOperatorPosition"
+                  },
+                  "requirePragma": {
+                    "$ref": "#/properties/fmt/properties/requirePragma"
+                  },
+                  "checkIgnorePragma": {
+                    "$ref": "#/properties/fmt/properties/checkIgnorePragma"
+                  },
+                  "insertPragma": {
+                    "$ref": "#/properties/fmt/properties/insertPragma"
+                  },
+                  "insertFinalNewline": {
+                    "$ref": "#/properties/fmt/properties/insertFinalNewline"
+                  },
+                  "sortImports": {
+                    "$ref": "#/properties/fmt/properties/sortImports"
+                  },
+                  "sortTailwindcss": {
+                    "$ref": "#/properties/fmt/properties/sortTailwindcss"
+                  },
+                  "sortPackageJson": {
+                    "$ref": "#/properties/fmt/properties/sortPackageJson"
+                  },
+                  "jsdoc": {
+                    "$ref": "#/properties/fmt/properties/jsdoc"
+                  },
+                  "svelte": {
+                    "$ref": "#/properties/fmt/properties/svelte"
+                  },
+                  "parser": {
+                    "description": "Read the files with this Prettier parser",
+                    "type": "string",
+                    "examples": ["babel", "typescript", "json5"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "config": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Use this config file instead of looking for one, or `false` to not look for a config file. Equivalent to the `--config` and `--no-config` flags\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": false
+            }
+          ]
+        },
+        "editorconfig": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Read `.editorconfig`. Default `true`. Equivalent to the `--no-editorconfig` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean",
+          "default": true
+        },
+        "configPrecedence": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Whether the command line or the config file wins. Equivalent to the `--config-precedence` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "string",
+          "enum": ["cli-override", "file-override", "prefer-file"],
+          "default": "cli-override"
+        },
+        "disableNestedConfig": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Use the config file in the working directory for every file. Equivalent to the `--disable-nested-config` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "flavor": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Without a config file, format like `prettier` or like `oxfmt`. Equivalent to the `--flavor` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "string",
+          "enum": ["prettier", "oxfmt"]
+        },
+        "ignorePath": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Read ignore patterns from these files. Default: `.gitignore`, `.prettierignore`, `.git/info/exclude`. Equivalent to the `--ignore-path` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "examples": [[".gitignore", ".formatignore"]]
+        },
+        "withNodeModules": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Format files in `node_modules` too. Equivalent to the `--with-node-modules` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "errorOnUnmatchedPattern": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Set to `false` to not fail when an argument matches no file. Equivalent to the `--no-error-on-unmatched-pattern` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean",
+          "default": true
+        },
+        "ignoreUnknown": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Ignore files in an unknown language. Equivalent to the `-u` and `--ignore-unknown` flags\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "allowUnsupported": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Warn instead of failing when the language of a file is not supported. Equivalent to the `--allow-unsupported` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "boolean"
+        },
+        "logLevel": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Equivalent to the `--log-level` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "string",
+          "enum": ["silent", "error", "warn", "log", "debug"],
+          "default": "log"
+        },
+        "threads": {
+          "$comment": "https://bun.com/docs/runtime/bunfig#every-other-flag",
+          "description": "Number of threads. Default: one per CPU core. Equivalent to the `--threads` flag\nhttps://bun.com/docs/runtime/bunfig#every-other-flag",
+          "type": "integer"
         }
       }
     },

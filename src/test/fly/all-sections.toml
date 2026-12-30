@@ -1,0 +1,100 @@
+#:schema ../../schemas/json/fly.json
+
+app = "example"
+primary_region = "ams"
+
+[build]
+compression = "zstd"
+compression_level = 3
+
+[build.compose]
+file = "docker-compose.yml"
+
+[deploy]
+release_command = "bin/migrate"
+release_command_timeout = "10m"
+release_command_vm.size = "performance-6x"
+seed_command = "bin/seed"
+
+[http_service]
+internal_port = 8080
+auto_stop_machines = true
+processes = ["web"]
+
+[http_service.http_options]
+compress = false
+idle_timeout = 600
+
+[[http_service.http_options.replay_cache]]
+path_prefix = "/"
+ttl_seconds = 300
+type = "cookie"
+name = "session_id"
+
+[[http_service.checks]]
+path = "/health"
+protocol = "https"
+tls_server_name = "example.com"
+
+[[http_service.machine_checks]]
+command = ["curl", "http://[$FLY_TEST_MACHINE_IP]"]
+
+[[services]]
+internal_port = 5432
+protocol = "tcp"
+auto_stop_machines = false
+processes = ["db"]
+
+[[services.machine_checks]]
+image = "postgres"
+command = ["pg_isready"]
+kill_timeout = "1m"
+
+[checks.worker]
+type = "tcp"
+port = 1234
+interval = "15s"
+timeout = "10s"
+
+[[machine_checks]]
+command = ["bin/check"]
+
+[[restart]]
+policy = "always"
+retries = 10
+processes = ["web"]
+
+[[cache_disk]]
+size = "1gb"
+path = "/cache"
+
+[[mounts]]
+source = "data"
+destination = "/data"
+scheduled_snapshots = false
+
+[[statics]]
+guest_path = "/app/public"
+url_prefix = "/public"
+tigris_bucket = "my-bucket"
+index_document = "index.html"
+
+[[metrics]]
+port = 9091
+path = "/metrics"
+https = true
+
+[[vm]]
+size = "shared-cpu-6x"
+memory_mb = 2048
+persist_rootfs = "restart"
+processes = ["web"]
+
+[[vm]]
+size = "a10"
+cpus = 12
+processes = ["db"]
+
+[processes]
+web = "bin/web"
+db = "bin/db"

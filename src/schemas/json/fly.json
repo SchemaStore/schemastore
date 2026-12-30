@@ -14,10 +14,17 @@
         "url_prefix": {
           "description": "The URL prefix that should serve the static assets.",
           "type": "string"
+        },
+        "tigris_bucket": {
+          "description": "The Tigris object storage bucket to serve the files from. `guest_path` is then a path in this bucket.",
+          "type": "string"
+        },
+        "index_document": {
+          "description": "The file to serve for a directory path, such as `index.html`. Only for files served from a Tigris bucket.",
+          "type": "string"
         }
       }
     },
-
     "services": {
       "description": "Configure the mapping of ports from the public Fly proxy to your application.\n\nYou can have:\n* **No services section**: The application has no mappings to the external internet - typically apps like databases or background job workers that talk over 6PN private networking to other apps.\n* **One services section**: One internal port mapped to one external port on the internet.\n* **Multiple services sections**: Map multiple internal ports to multiple external ports.",
       "type": "object",
@@ -37,9 +44,8 @@
           "default": 8080
         },
         "auto_stop_machines": {
-          "description": "The action, if any, that Fly Proxy should take when the app is idle for several minutes. Options are \"off\", \"stop\", or \"suspend\".",
-          "type": "string",
-          "enum": ["off", "stop", "suspend"],
+          "description": "The action, if any, that Fly Proxy should take when the app is idle for several minutes. Options are \"off\", \"stop\", or \"suspend\". The old values `true` and `false` mean \"stop\" and \"off\".",
+          "enum": ["off", "stop", "suspend", true, false],
           "default": "off"
         },
         "auto_start_machines": {
@@ -112,7 +118,6 @@
               "end_port": {
                 "type": "integer"
               },
-
               "force_https": {
                 "type": "boolean",
                 "description": "Force HTTP connections to HTTPS. `force_https` requires the `http` handler in the `handlers` section."
@@ -130,9 +135,18 @@
                         "type": "object",
                         "additionalProperties": {
                           "oneOf": [
-                            { "type": "boolean" },
-                            { "type": "string" },
-                            { "type": "array", "items": { "type": "string" } }
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
                           ]
                         }
                       }
@@ -140,6 +154,22 @@
                   },
                   "h2_backend": {
                     "type": "boolean"
+                  },
+                  "compress": {
+                    "description": "Whether to compress the response bodies.",
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "idle_timeout": {
+                    "description": "The number of seconds that a client connection can be idle between requests before it is closed.",
+                    "type": "integer"
+                  },
+                  "headers_read_timeout": {
+                    "description": "The number of seconds to wait for a client to send the request headers.",
+                    "type": "integer"
+                  },
+                  "replay_cache": {
+                    "$ref": "#/definitions/replay_cache"
                   }
                 }
               },
@@ -177,35 +207,7 @@
           }
         },
         "machine_checks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "command": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "entrypoint": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "image": {
-                "type": "string"
-              },
-              "kill_signal": {
-                "type": "string"
-              },
-              "kill_timeout": {
-                "type": "string",
-                "pattern": "^\\d+s$"
-              }
-            },
-            "required": ["command", "entrypoint", "kill_signal", "kill_timeout"]
-          }
+          "$ref": "#/definitions/machine_checks"
         },
         "tcp_checks": {
           "description": "Basic TCP connection health checks. This is the default check that runs against the configured `internal_port`.",
@@ -261,6 +263,13 @@
         },
         "http_checks": {
           "$ref": "#/definitions/http_checks"
+        },
+        "processes": {
+          "description": "The name of the process group(s) to which this service applies.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -282,6 +291,11 @@
         "snapshot_retention": {
           "description": "The number of snapshots to retain for the volume. Snapshots are taken daily.",
           "type": "integer"
+        },
+        "scheduled_snapshots": {
+          "description": "Whether to take automatic daily snapshots of the volume.",
+          "type": "boolean",
+          "default": true
         },
         "destination": {
           "description": "The path at which the `source` volume should be mounted in the running app VM.",
@@ -330,6 +344,11 @@
         "path": {
           "type": "string",
           "description": "Path under which the metrics are exposed, typically '/metrics'."
+        },
+        "https": {
+          "description": "Whether to use HTTPS to get the metrics.",
+          "type": "boolean",
+          "default": false
         },
         "processes": {
           "type": "array",
@@ -407,9 +426,99 @@
             "default": false,
             "description": "When set to `true` (and `protocol` is set to `https`), skip verifying the certificates sent by the server."
           },
+          "tls_server_name": {
+            "description": "If `protocol` is set to `https`, the hostname to use for the validation of the TLS certificate.",
+            "type": "string"
+          },
           "headers": {
             "type": "object",
             "description": "Set key/value pairs of HTTP headers to pass along with the check request."
+          }
+        }
+      }
+    },
+    "machine_checks": {
+      "description": "Checks that run in a new Machine on each deploy. The deploy stops if they fail.",
+      "type": "array",
+      "x-taplo": {
+        "links": {
+          "key": "https://fly.io/docs/reference/configuration/#services-machine_checks"
+        }
+      },
+      "items": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "description": "The command to run for the test.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entrypoint": {
+            "description": "The entrypoint for the test. Defaults to the entrypoint of the Machine being tested.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "image": {
+            "description": "The Docker image to use for the test. Defaults to the one used by the process group of the Machine.",
+            "type": "string"
+          },
+          "kill_signal": {
+            "description": "The signal to send to the test process if it runs too long. Defaults to the signal of the image, if a custom image is set.",
+            "type": "string"
+          },
+          "kill_timeout": {
+            "description": "The time to wait before sending the kill signal. Defaults to the timeout of the image, if a custom image is set.",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": ["command"]
+      }
+    },
+    "replay_cache": {
+      "description": "Rules to cache the `fly-replay` responses of the app, based on the value of a cookie or a header.",
+      "type": "array",
+      "x-taplo": {
+        "links": {
+          "key": "https://fly.io/docs/reference/configuration/#http_service-http_options-replay_cache"
+        }
+      },
+      "items": {
+        "type": "object",
+        "required": ["path_prefix", "ttl_seconds", "type", "name"],
+        "properties": {
+          "path_prefix": {
+            "description": "The path where this rule applies, such as `/api`. It can start with a hostname, such as `example.com/api`.",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "description": "How many seconds to cache the replay decision.",
+            "type": "integer",
+            "minimum": 10
+          },
+          "type": {
+            "description": "Whether to key the cache on a cookie or on a request header.",
+            "type": "string",
+            "enum": ["cookie", "header"]
+          },
+          "name": {
+            "description": "The name of the cookie or header to use as the cache key.",
+            "type": "string"
+          },
+          "allow_bypass": {
+            "description": "Whether clients can bypass the cache with the `fly-replay-cache-control: skip` request header.",
+            "type": "boolean",
+            "default": false
           }
         }
       }
@@ -462,9 +571,8 @@
           "description": "A Boolean which determines whether to enforce HTTP to HTTPS redirects."
         },
         "auto_stop_machines": {
-          "description": "Whether to automatically stop or suspend an application’s Machines when there’s excess capacity, per region. Options are \"off\", \"stop\", and \"suspend\". If there’s only one Machine in a region, then the Machine is stopped or suspended if it has no traffic. The Fly Proxy runs a process to automatically stop Machines every few minutes. The default if not set is \"off\".",
-          "type": "string",
-          "enum": ["off", "stop", "suspend"],
+          "description": "Whether to automatically stop or suspend an application’s Machines when there’s excess capacity, per region. Options are \"off\", \"stop\", and \"suspend\". If there’s only one Machine in a region, then the Machine is stopped or suspended if it has no traffic. The Fly Proxy runs a process to automatically stop Machines every few minutes. The default if not set is \"off\". The old values `true` and `false` mean \"stop\" and \"off\".",
+          "enum": ["off", "stop", "suspend", true, false],
           "default": "off"
         },
         "auto_start_machines": {
@@ -507,9 +615,18 @@
                   "type": "object",
                   "additionalProperties": {
                     "oneOf": [
-                      { "type": "boolean" },
-                      { "type": "string" },
-                      { "type": "array", "items": { "type": "string" } }
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
                     ]
                   },
                   "description": "Add or remove HTTP response headers."
@@ -519,6 +636,22 @@
             "h2_backend": {
               "type": "boolean",
               "description": "Indicates whether the app supports HTTP/2 cleartext (H2C) with prior knowledge or not."
+            },
+            "compress": {
+              "description": "Whether to compress the response bodies.",
+              "type": "boolean",
+              "default": true
+            },
+            "idle_timeout": {
+              "description": "The number of seconds that a client connection can be idle between requests before it is closed.",
+              "type": "integer"
+            },
+            "headers_read_timeout": {
+              "description": "The number of seconds to wait for a client to send the request headers.",
+              "type": "integer"
+            },
+            "replay_cache": {
+              "$ref": "#/definitions/replay_cache"
             }
           }
         },
@@ -546,6 +679,16 @@
         },
         "checks": {
           "$ref": "#/definitions/http_checks"
+        },
+        "machine_checks": {
+          "$ref": "#/definitions/machine_checks"
+        },
+        "processes": {
+          "description": "The name of the process group(s) to which this service applies.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -606,12 +749,21 @@
               "shared-cpu-1x",
               "shared-cpu-2x",
               "shared-cpu-4x",
+              "shared-cpu-6x",
               "shared-cpu-8x",
               "performance-1x",
               "performance-2x",
               "performance-4x",
+              "performance-6x",
               "performance-8x",
-              "performance-16x"
+              "performance-10x",
+              "performance-12x",
+              "performance-14x",
+              "performance-16x",
+              "a10",
+              "a100-40gb",
+              "a100-80gb",
+              "l40s"
             ]
           },
           "memory": {
@@ -624,9 +776,13 @@
               }
             ]
           },
+          "memory_mb": {
+            "description": "The memory to request in MB. It has precedence over `memory`.",
+            "type": "integer"
+          },
           "cpus": {
             "type": "integer",
-            "enum": [1, 2, 4, 8, 16]
+            "enum": [1, 2, 4, 6, 8, 10, 12, 14, 16]
           },
           "cpu_kind": {
             "type": "string",
@@ -655,6 +811,12 @@
           },
           "host_dedication_id": {
             "type": "string"
+          },
+          "persist_rootfs": {
+            "description": "The persistence of the root filesystem across restarts and updates.",
+            "type": "string",
+            "enum": ["never", "restart", "always"],
+            "default": "never"
           },
           "processes": {
             "type": "array",
@@ -735,6 +897,18 @@
           "description": "Command to run after a build, with access to the production environment, but before deployment. Non-zero exit status will abort the deployment.\n\n```toml\n[deploy]\n  release_command =\"bundle exec rails db:migrate\"\n```",
           "type": "string"
         },
+        "release_command_timeout": {
+          "default": "5m",
+          "description": "The time that the release command has to complete before it is killed.",
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "release_command_vm": {
           "description": "VM configuration to use when running the release command.",
           "type": "object",
@@ -745,11 +919,16 @@
                 "shared-cpu-1x",
                 "shared-cpu-2x",
                 "shared-cpu-4x",
+                "shared-cpu-6x",
                 "shared-cpu-8x",
                 "performance-1x",
                 "performance-2x",
                 "performance-4x",
+                "performance-6x",
                 "performance-8x",
+                "performance-10x",
+                "performance-12x",
+                "performance-14x",
                 "performance-16x"
               ]
             },
@@ -765,13 +944,17 @@
             },
             "cpus": {
               "type": "integer",
-              "enum": [1, 2, 4, 8, 16]
+              "enum": [1, 2, 4, 6, 8, 10, 12, 14, 16]
             },
             "cpu_kind": {
               "type": "string",
               "enum": ["shared", "performance"]
             }
           }
+        },
+        "seed_command": {
+          "description": "Command to run once, when `fly launch` deploys the app for the first time.",
+          "type": "string"
         },
         "max_unavailable": {
           "description": "For rolling deploys, you can use max_unavailable to control how many Machines can be down at a time.",
@@ -827,7 +1010,6 @@
         }
       ]
     },
-
     "experimental": {
       "description": "Flags and features that are subject to change, deprecation or promotion to the main configuration.",
       "type": "object",
@@ -848,6 +1030,20 @@
         },
         "entrypoint": {
           "description": "Override the ENTRYPOINT set by the Dockerfile. Specify as an array of strings:\n\n```toml\nentrypoint = [\"path/to/command\", \"arg1\", \"arg2\"]\n```",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "exec": {
+          "description": "Override both the `CMD` and the `ENTRYPOINT` set by the Dockerfile.",
           "anyOf": [
             {
               "type": "string"
@@ -918,9 +1114,187 @@
         "ignorefile": {
           "description": "A relative path to a .dockerignore file. Defaults to './.dockerignore'",
           "type": "string"
+        },
+        "builtin": {
+          "description": "The name of the builtin image to use, instead of a Dockerfile or a buildpack.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "Settings of the builtin image.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compose": {
+          "description": "Deploy the services of a Docker Compose file as containers of a Machine.",
+          "type": "object",
+          "properties": {
+            "file": {
+              "description": "The path to the Docker Compose file. The default is the first of `compose.yaml`, `compose.yml`, `docker-compose.yaml` and `docker-compose.yml` that exists.",
+              "type": "string"
+            }
+          }
+        },
+        "compression": {
+          "description": "The compression to use for the image layers.",
+          "type": "string",
+          "enum": ["gzip", "zstd"]
+        },
+        "compression_level": {
+          "description": "The compression level to use for the image layers.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
         }
       },
       "additionalProperties": false
+    },
+    "checks": {
+      "description": "Health checks that are independent of the services and do not affect the routing of requests. The keys are the names of the checks.",
+      "type": "object",
+      "x-taplo": {
+        "links": {
+          "key": "https://fly.io/docs/reference/configuration/#the-checks-section"
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": {
+            "description": "The type of the check.",
+            "type": "string",
+            "enum": ["http", "tcp"]
+          },
+          "port": {
+            "description": "The port to check.",
+            "type": "integer"
+          },
+          "grace_period": {
+            "description": "The time to wait after a VM starts before checking its health. Units are milliseconds unless you specify them like `10s` or `1m`.",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "interval": {
+            "description": "Length of the pause between connectivity checks. Units are milliseconds unless you specify them like `10s` or `1m`.",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "timeout": {
+            "description": "The maximum time a connection can take before being reported as failing its healthcheck. Units are milliseconds unless you specify them like `10s` or `1m`.",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "method": {
+            "description": "The HTTP method to be used for the check.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The path of the URL to be requested.",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "The protocol to be used (`http` or `https`)",
+            "type": "string",
+            "enum": ["http", "https"]
+          },
+          "tls_skip_verify": {
+            "type": "boolean",
+            "default": false,
+            "description": "When set to `true` (and `protocol` is set to `https`), skip verifying the certificates sent by the server."
+          },
+          "tls_server_name": {
+            "description": "If `protocol` is set to `https`, the hostname to use for the validation of the TLS certificate.",
+            "type": "string"
+          },
+          "headers": {
+            "description": "Set key/value pairs of HTTP headers to pass along with the check request."
+          },
+          "processes": {
+            "description": "The name of the process group(s) to which this check applies.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "machine_checks": {
+      "$ref": "#/definitions/machine_checks"
+    },
+    "restart": {
+      "description": "What to do when a Machine exits.",
+      "type": "array",
+      "x-taplo": {
+        "links": {
+          "key": "https://fly.io/docs/reference/configuration/#the-restart-section"
+        }
+      },
+      "items": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "description": "Whether to restart the Machine: `always`, `never`, or only if the exit code is not zero.",
+            "type": "string",
+            "enum": ["always", "never", "on-failure"],
+            "default": "on-failure"
+          },
+          "retries": {
+            "description": "The number of times to retry restarting the Machine before giving up.",
+            "type": "integer"
+          },
+          "processes": {
+            "description": "The name of the process group(s) to which this policy applies.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "cache_disk": {
+      "description": "Disposable disks. Their contents generally survive stops, restarts and updates of the Machine, but this is not guaranteed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["size", "path"],
+        "properties": {
+          "size": {
+            "description": "The size of the disk with its unit, such as `512mb` or `1gb`. Changing it discards the contents of the disk.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The absolute path at which to mount the disk in the Machine.",
+            "type": "string"
+          },
+          "processes": {
+            "description": "The name of the process group(s) to which this disk applies.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   },
   "additionalProperties": true,

@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schemas/json/prometheus.rules.test.json
+rule_files:
+  - rules.yml
+
+evaluation_interval: 1m
+fuzzy_compare: true
+
+tests:
+  # The interval comes from evaluation_interval, and no input series is needed.
+  - name: start as an RFC 3339 string
+    start_timestamp: '2024-01-01T00:00:00Z'
+    promql_expr_test:
+      - expr: time()
+        eval_time: 0
+        exp_samples:
+          - value: 1704067200
+
+  - name: start as a Unix timestamp
+    interval: 5m
+    start_timestamp: 1609459200
+    input_series:
+      - series: test_one_sample
+        values: 1
+      - series: test_histogram
+        values: '{{schema:0 sum:3 count:2 buckets:[1 1]}}x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AlertWithoutLabels
+        exp_alerts:
+          - exp_annotations:
+              summary: Something is wrong
+    promql_expr_test:
+      - expr: test_one_sample
+        eval_time: '0'
+        exp_samples:
+          - labels: test_one_sample
+            value: 1
+      - expr: test_histogram
+        eval_time: 10m
+        exp_samples:
+          - labels: test_histogram
+            histogram: '{{schema:0 sum:3 count:2 buckets:[1 1]}}'

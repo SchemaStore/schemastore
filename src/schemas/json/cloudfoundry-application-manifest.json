@@ -32,6 +32,11 @@
           "description": "Name of the app.",
           "type": "string"
         },
+        "buildpack": {
+          "$comment": "The value of 'null' is UNDOCUMENTED.",
+          "description": "DEPRECATED. The buildpack to use for the app. Migrate to `buildpacks`.\nhttps://docs.cloudfoundry.org/devguide/deploy-apps/manifest-attributes.html#buildpack-deprecated",
+          "type": ["string", "null"]
+        },
         "buildpacks": {
           "description": "`buildpacks` may contain: \n\na) An empty array, which will automatically select the appropriate default buildpack according to the coding language;\nb) An array of one or more URLs pointing to buildpacks;\nc) An array of one or more installed buildpack names.",
           "type": "array",
@@ -39,9 +44,24 @@
             "type": "string"
           }
         },
+        "cnb-credentials": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Credentials"
+            }
+          ],
+          "description": "Backward-compatible alias for `credentials`. The two cannot be used together.\nhttps://v3-apidocs.cloudfoundry.org/version/3.240.0/#space-manifest-app-level-configuration"
+        },
         "command": {
           "description": "The command used to start the process; this overrides start commands from Procfiles and buildpacks.",
           "type": "string"
+        },
+        "credentials": {
+          "$ref": "#/definitions/Credentials"
+        },
+        "default-route": {
+          "description": "Creates a route for the app if true, using the app name as the hostname and the organization's default domain. Ignored if `routes` or `no-route` is specified or if the app already has routes. Cannot be used together with `random-route`.\nhttps://v3-apidocs.cloudfoundry.org/version/3.240.0/#space-manifest-app-level-configuration",
+          "type": "boolean"
         },
         "disk_quota": {
           "description": "The disk limit for all instances of the web process. This attribute requires a unit of measurement: B, K, KB, M, MB, G, GB, T, or TB in upper case or lower case.",
@@ -52,6 +72,9 @@
         },
         "env": {
           "$ref": "#/definitions/Env"
+        },
+        "features": {
+          "$ref": "#/definitions/Features"
         },
         "health-check-type": {
           "$ref": "#/definitions/HealthCheckType"
@@ -80,6 +103,10 @@
         "instances": {
           "description": "The number of instances to run. Default is 1.",
           "type": "integer"
+        },
+        "lifecycle": {
+          "description": "The application lifecycle to use for staging and running the app. Default is 'buildpack' unless the `docker` attribute is specified.\nhttps://docs.cloudfoundry.org/devguide/deploy-apps/manifest-attributes.html#lifecycle",
+          "enum": ["buildpack", "cnb", "docker"]
         },
         "log-rate-limit-per-second": {
           "type": "string",
@@ -144,6 +171,14 @@
       "required": ["name"],
       "title": "Application"
     },
+    "Credentials": {
+      "description": "Credentials used to download custom buildpacks or to pull custom stacks, keyed by host. Each entry contains a username and password, or a token for Cloud Native Buildpacks only. Set to null to clear previously stored credentials.\nhttps://v3-apidocs.cloudfoundry.org/version/3.240.0/#space-manifest-app-level-configuration",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object"
+      },
+      "title": "Credentials"
+    },
     "Docker": {
       "type": "object",
       "additionalProperties": false,
@@ -164,6 +199,32 @@
       "additionalProperties": true,
       "description": "A key-value mapping of environment variables to be used for the app when running.",
       "title": "Environment Variables"
+    },
+    "Features": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "A key-value mapping of app feature names to booleans indicating whether the feature is enabled.\nhttps://docs.cloudfoundry.org/devguide/deploy-apps/manifest-attributes.html#features",
+      "properties": {
+        "ssh": {
+          "description": "Enable SSHing into the app.",
+          "type": "boolean"
+        },
+        "revisions": {
+          "description": "Enable versioning of the app.",
+          "type": "boolean"
+        },
+        "service-binding-k8s": {
+          "description": "Enable k8s service bindings for the app.",
+          "type": "boolean"
+        },
+        "file-based-vcap-services": {
+          "description": "Enable file-based VCAP service bindings for the app.",
+          "type": "boolean"
+        }
+      },
+      "title": "Features"
     },
     "HealthCheckType": {
       "description": "Type of liveliness health check to perform; 'none' is deprecated and an alias to process. Default is 'port'.\n\nLiveness health checks are performed to validate that app instances are running. When liveness health checks fail, the app instance is marked as crashed and is restarted.",
@@ -275,6 +336,10 @@
         "timeout": {
           "description": "Time in seconds at which the health-check will report failure. Default is 60 (seconds).",
           "type": "integer"
+        },
+        "user": {
+          "description": "The user under which the process runs.\nhttps://v3-apidocs.cloudfoundry.org/version/3.240.0/#space-manifest-process-level-configuration",
+          "type": "string"
         }
       },
       "required": ["type"],
@@ -291,10 +356,40 @@
         "protocol": {
           "description": "Protocol to use for this route.",
           "enum": ["http2", "http1", "tcp"]
+        },
+        "options": {
+          "$ref": "#/definitions/RouteOptions"
         }
       },
       "required": ["route"],
       "title": "Route"
+    },
+    "RouteOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Options to be applied to the route.\nhttps://docs.cloudfoundry.org/devguide/deploy-apps/manifest-attributes.html#routes",
+      "properties": {
+        "loadbalancing": {
+          "description": "How Gorouter distributes requests across the app instances. 'hash' requires hash-based routing to be enabled on the platform.",
+          "enum": ["round-robin", "least-connection", "hash"]
+        },
+        "hash_header": {
+          "description": "The HTTP header used for hash-based routing decisions. Required when `loadbalancing` is 'hash' and not allowed with other algorithms.",
+          "type": "string"
+        },
+        "hash_balance": {
+          "description": "The balance factor used to manage load imbalance for hash-based routing: 0, or a value between 1.1 and 10. Only allowed when `loadbalancing` is 'hash'. If omitted or 0, the load situation is not considered.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "title": "Route Options"
     },
     "ServiceObject": {
       "type": "object",
