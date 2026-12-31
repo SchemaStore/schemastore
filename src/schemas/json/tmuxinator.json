@@ -2,6 +2,133 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://json.schemastore.org/tmuxinator.json",
   "additionalProperties": false,
+  "definitions": {
+    "command": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pane": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/command"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/command"
+          }
+        },
+        {
+          "type": "object",
+          "description": "The title of the pane and its commands",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/command"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/command"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "window": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/command"
+        },
+        {
+          "type": "array",
+          "description": "Commands to run in the window"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "root": {
+              "description": "Root directory of the window. A relative path starts from the root of the project.",
+              "type": "string"
+            },
+            "layout": {
+              "description": "The layout setting gets handed down to tmux directly, so you can choose from one of the five tmux standard layouts or specify your own.",
+              "type": "string"
+            },
+            "pre": {
+              "description": "Runs in each pane of the window, before the commands of the pane.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "synchronize": {
+              "description": "Synchronize all panes of the window, before or after the commands of the panes run. `true` is the same as `before`.",
+              "enum": [true, false, "before", "after"],
+              "default": false
+            },
+            "focused_pane": {
+              "description": "Specifies (by title or zero-based index) which pane of the window is selected. If not set, the first pane is used.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "panes": {
+              "description": "Panes are optional and are children of window entries.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/pane"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "window_entry": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "description": "The name of the window with its commands or options",
+          "additionalProperties": {
+            "$ref": "#/definitions/window"
+          }
+        }
+      ]
+    }
+  },
   "properties": {
     "defaults": {
       "type": "object"
@@ -30,6 +157,10 @@
     },
     "socket_name": {
       "description": "Optional tmux socket.",
+      "type": "string"
+    },
+    "socket_path": {
+      "description": "Optional path of the tmux socket. Takes precedence over `socket_name`.",
       "type": "string"
     },
     "on_project_start": {
@@ -104,15 +235,67 @@
     },
     "pre": {
       "description": "Runs before everything (deprecated).",
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "post": {
       "description": "Runs after everything (deprecated).",
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "rbenv": {
       "description": "Specify version for rbenv (deprecated)",
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "rvm": {
+      "description": "Specify version for rvm (deprecated)",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "pre_tab": {
+      "description": "Runs in each window and pane before window/pane specific commands. Takes precedence over `pre_window`.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "cli_args": {
       "description": "Pass arguments to tmux (deprecated)",
@@ -122,19 +305,22 @@
       "description": "Specify tabs (deprecated)",
       "type": "array",
       "items": {
-        "oneOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "object"
-          }
-        ]
+        "$ref": "#/definitions/window_entry"
       }
     },
     "pre_window": {
       "description": "Runs in each window and pane before window/pane specific commands. Useful for setting up interpreter versions.",
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "tmux_options": {
       "description": "Pass command line options to tmux. Useful for specifying a different tmux.conf.",
@@ -186,69 +372,7 @@
     "windows": {
       "type": "array",
       "items": {
-        "oneOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "pre": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "layout": {
-                "description": "The layout setting gets handed down to tmux directly, so you can choose from one of the five tmux standard layouts or specify your own.",
-                "type": "string"
-              },
-              "panes": {
-                "description": "Panes are optional and are children of window entries.",
-                "type": "array",
-                "items": {
-                  "oneOf": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "oneOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "object",
-                            "patternProperties": {
-                              ".": {
-                                "oneOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "$ref": "#/definitions/window_entry"
       }
     }
   },
