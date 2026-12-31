@@ -90,6 +90,10 @@
           "description": "Optional. The Node Selector configuration. Map of selector key to a value which matches a node.",
           "type": "object",
           "additionalProperties": { "type": "string" }
+        },
+        "sandboxes": {
+          "$ref": "#/$defs/SandboxConfiguration",
+          "description": "Optional. Sandbox configuration that can be launched through the `sandbox` CLI."
         }
       },
       "additionalProperties": false
@@ -147,6 +151,14 @@
         "startupProbe": {
           "$ref": "#/$defs/Probe",
           "description": "Startup probe of application within the container. All other probes are disabled if a startup probe is provided, until it succeeds. Container will not receive traffic if the probe fails. If not provided, a default startup probe with TCP socket action is used."
+        },
+        "readinessProbe": {
+          "$ref": "#/$defs/Probe",
+          "description": "Readiness probe to be used for health checks."
+        },
+        "sandboxLauncher": {
+          "description": "Optional. Indicates that this container can act as a sandbox supervisor and launch sandboxes.",
+          "type": "boolean"
         },
         "terminationMessagePath": {
           "description": "Path at which the file to which the container's termination message will be written is mounted into the container's filesystem. Message written is intended to be brief final status, such as an assertion failure message. Will be truncated by the node if greater than 4096 bytes. The total message length across all containers will be limited to 12kb. Defaults to /dev/termination-log.",
@@ -293,8 +305,9 @@
           "maximum": 3600
         },
         "successThreshold": {
-          "description": "Minimum consecutive successes for the probe to be considered successful after having failed. Must be 1 if set.",
-          "const": 1
+          "description": "Minimum consecutive successes for the probe to be considered successful after having failed. Must be 1 for startup and liveness probes.",
+          "type": "integer",
+          "minimum": 1
         },
         "failureThreshold": {
           "description": "Minimum consecutive failures for the probe to be considered failed after having succeeded. Defaults to 3. Minimum value is 1.",
@@ -781,11 +794,22 @@
         },
         "timeoutSeconds": {
           "description": "Optional. Duration in seconds the task may be active before the system will actively try to mark it failed and kill associated containers. This applies per attempt of a task, meaning each retry can run for the full timeout. Defaults to 600 seconds.",
-          "type": "string"
+          "oneOf": [{ "type": "integer" }, { "type": "string" }]
         },
         "serviceAccountName": {
           "description": "Optional. Email address of the IAM service account associated with the task of a job execution. The service account represents the identity of the running task, and determines what permissions the task has. If not provided, the task will use the project's default service account.",
           "type": "string"
+        },
+        "nodeSelector": {
+          "description": "Optional. The Node Selector configuration. Map of selector key to a value which matches a node.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sandboxes": {
+          "$ref": "#/$defs/SandboxConfiguration",
+          "description": "Optional. Sandbox configuration that can be launched through the `sandbox` CLI."
         }
       },
       "additionalProperties": false
@@ -824,6 +848,10 @@
         "taskCount": {
           "description": "Optional. Specifies the desired number of tasks the execution should run. Setting to 1 means that parallelism is limited to 1 and the success of that task signals the success of the execution. Defaults to 1.",
           "type": "integer"
+        },
+        "delayExecution": {
+          "description": "Optional. If true, the system will start the execution within the next 12 hours depending on available capacity.",
+          "type": "boolean"
         },
         "template": {
           "$ref": "#/$defs/TaskTemplateSpec",
@@ -1036,6 +1064,193 @@
         }
       },
       "additionalProperties": false
+    },
+    "WorkerPool": {
+      "description": "WorkerPool acts as a top-level container that manages a set of instance splits among a set of Revisions and a template for creating new Revisions.",
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "description": "The API version for this call. It must be \"run.googleapis.com/v1\".",
+          "const": "run.googleapis.com/v1"
+        },
+        "kind": {
+          "description": "The kind of resource. It must be \"WorkerPool\".",
+          "const": "WorkerPool"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ObjectMeta",
+          "description": "Metadata associated with this WorkerPool, including name, namespace, labels, and annotations. In Cloud Run, annotations with 'run.googleapis.com/' and 'autoscaling.knative.dev' are restricted, and the accepted annotations will be different depending on the resource type. The following Cloud Run-specific annotations are accepted in WorkerPool.metadata.annotations. * `run.googleapis.com/binary-authorization-breakglass` * `run.googleapis.com/binary-authorization` * `run.googleapis.com/client-name` * `run.googleapis.com/description`"
+        },
+        "spec": {
+          "$ref": "#/$defs/WorkerPoolSpec",
+          "description": "Holds the desired state of the WorkerPool (from the client)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkerPoolSpec": {
+      "description": "WorkerPoolSpec holds the desired state of the WorkerPool's template and instance splits.",
+      "type": "object",
+      "properties": {
+        "template": {
+          "$ref": "#/$defs/RevisionTemplate",
+          "description": "Holds the latest specification for the Revision to be stamped out."
+        },
+        "instanceSplits": {
+          "description": "Specifies how to distribute instances over a collection of Revisions.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InstanceSplit"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "InstanceSplit": {
+      "description": "Holds a single instance split entry for the Worker. Allocations can be done to a specific Revision name, or pointing to the latest Ready Revision.",
+      "type": "object",
+      "properties": {
+        "revisionName": {
+          "description": "Revision to which to assign this portion of instances.",
+          "type": "string"
+        },
+        "percent": {
+          "description": "Optional. Specifies percent of the instance split to this Revision. This defaults to zero if unspecified.",
+          "type": "integer"
+        },
+        "latestRevision": {
+          "description": "Uses the \"status.latestReadyRevisionName\" to determine the instance split target. When it changes, workloads will automatically migrate from the prior \"latest ready\" revision to the new one.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Instance": {
+      "description": "An Instance represents the configuration of a single instance that references a container image and runs to completion.",
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "description": "Optional. APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Optional. Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase.",
+          "const": "Instance"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ObjectMeta",
+          "description": "Optional. Standard object's metadata."
+        },
+        "spec": {
+          "$ref": "#/$defs/InstanceSpec",
+          "description": "Optional. Specification of the desired behavior of an Instance."
+        }
+      },
+      "additionalProperties": false
+    },
+    "InstanceSpec": {
+      "description": "InstanceSpec describes how the Instance will look.",
+      "type": "object",
+      "properties": {
+        "containers": {
+          "description": "Optional. List of containers belonging to the Instance. We disallow a number of fields on this Container.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Container"
+          }
+        },
+        "volumes": {
+          "description": "Optional. List of volumes that can be mounted by containers belonging to the Instance.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Volume"
+          }
+        },
+        "sandboxes": {
+          "$ref": "#/$defs/SandboxConfiguration",
+          "description": "Optional. Sandbox configuration that can be launched through the `sandbox` CLI."
+        },
+        "serviceAccountName": {
+          "description": "Optional. Email address of the IAM service account associated with the Instance. The service account represents the identity of the running container, and determines what permissions the Instance has. If not provided, the Instance will use the project's default service account.",
+          "type": "string"
+        },
+        "nodeSelector": {
+          "description": "Optional. The Node Selector configuration. Map of selector key to a value which matches a node.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "restartPolicy": {
+          "description": "Optional. Restart policy for the Instance. Allowable values are 'Always', 'OnFailure', or 'Never'.",
+          "type": "string",
+          "enum": ["Always", "OnFailure", "Never"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SandboxConfiguration": {
+      "description": "Configuration for sandboxes.",
+      "type": "object",
+      "properties": {
+        "templates": {
+          "description": "Required. Sandbox templates that can be launched through the `sandbox` CLI.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SandboxTemplate"
+          }
+        }
+      },
+      "required": ["templates"],
+      "additionalProperties": false
+    },
+    "SandboxTemplate": {
+      "description": "Template for a single sandbox.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Required. Name of the sandbox specified as a DNS_LABEL (RFC 1123).",
+          "type": "string"
+        },
+        "image": {
+          "description": "Required. Name of the container image in Dockerhub or Artifact Registry. If the host is not provided, Dockerhub is assumed.",
+          "type": "string"
+        },
+        "command": {
+          "description": "Optional. Entrypoint array. Not executed within a shell. The docker image's ENTRYPOINT is used if this is not provided.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "args": {
+          "description": "Optional. Arguments to the entrypoint. The docker image's CMD is used if this is not provided.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "description": "Optional. List of environment variables to set in the sandbox.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnvVar"
+          }
+        },
+        "workingDir": {
+          "description": "Optional. Container's working directory. If not specified, the container runtime's default will be used, which might be configured in the container image.",
+          "type": "string"
+        },
+        "volumeMounts": {
+          "description": "Optional. Volume to mount into the container's filesystem.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VolumeMount"
+          }
+        }
+      },
+      "required": ["name", "image"],
+      "additionalProperties": false
     }
   },
   "title": "Cloud Run Admin API",
@@ -1072,6 +1287,30 @@
     {
       "if": { "properties": { "kind": { "const": "Service" } } },
       "then": { "$ref": "#/$defs/Service" }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "WorkerPool"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/WorkerPool"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Instance"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/Instance"
+      }
     }
   ]
 }
