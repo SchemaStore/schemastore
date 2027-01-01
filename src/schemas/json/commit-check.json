@@ -151,8 +151,8 @@
         },
         "author_email_pattern": {
           "type": "string",
-          "default": "^.+@.+$",
-          "description": "Custom regex for the author email check (--author-email).\nhttps://commit-check.com/rules/#cc102"
+          "default": "(?i)^(?!.*[@.](?:example(?:\\.(?:com|net|org))?|invalid|localhost|test)$).+@.+$",
+          "description": "Custom regex for the author email check (--author-email), replacing the built-in pattern, which accepts any address except a placeholder such as you@example.com or root@localhost.\nhttps://commit-check.com/rules/#cc102"
         },
         "author_name_pattern": {
           "type": "string",
@@ -160,9 +160,9 @@
           "description": "Custom regex for the author name check (--author-name). When empty, the built-in default pattern is used.\nhttps://commit-check.com/rules/#cc101"
         },
         "ai_attribution": {
-          "description": "AI attribution policy. \"forbid\" rejects any commit carrying AI attribution (CC013). \"disclose\" accepts AI assistance disclosed with one of ai_disclosure_trailers (CC014) and rejects the tool as a co-author (CC015) or sign-off (CC016). \"ignore\" disables the check.\nhttps://commit-check.com/guides/policies/#ai-attribution",
+          "description": "AI attribution policy. \"forbid\" rejects any commit carrying AI attribution (CC013). \"disclose\" accepts AI assistance disclosed with one of ai_disclosure_trailers (CC014) and rejects the tool as a co-author (CC015) or sign-off (CC016). \"require\" is \"disclose\" with a disclosure on every commit: \"Assisted-by: none\" when no AI tool helped. \"ignore\" disables the check.\nhttps://commit-check.com/guides/policies/#ai-attribution",
           "type": "string",
-          "enum": ["ignore", "forbid", "disclose"],
+          "enum": ["ignore", "forbid", "disclose", "require"],
           "default": "ignore"
         },
         "ai_disclosure_trailers": {
@@ -171,12 +171,25 @@
             "type": "string"
           },
           "default": ["Assisted-by", "Generated-by"],
-          "description": "The trailers that disclose AI assistance when ai_attribution is \"disclose\". The first one is what a correction is written with. Signed-off-by is refused.\nhttps://commit-check.com/rules/#cc014"
+          "description": "The trailers that disclose AI assistance when ai_attribution is \"disclose\" or \"require\". The first one is what a correction is written with. Signed-off-by is refused.\nhttps://commit-check.com/rules/#cc014"
         },
         "ai_disclosure_pattern": {
           "type": "string",
           "default": "",
           "description": "A regex the disclosure trailer's value must match when ai_attribution is \"disclose\", e.g. ^\\S+/\\S+$ for an agent/model format. Empty accepts any value.\nhttps://commit-check.com/rules/#cc014"
+        },
+        "allow_ai_authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "AI tools that may author commits when ai_attribution is \"disclose\" or \"require\", e.g. [\"Copilot\"]. A name no known tool has is a configuration error.\nhttps://commit-check.com/rules/#cc017"
+        },
+        "allow_ai_session_links": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow links to an AI tool's session, such as the Claude-Session trailer. false rejects them in commits, pull request titles and descriptions, under every ai_attribution policy.\nhttps://commit-check.com/rules/#cc019"
         },
         "require_verified": {
           "type": "boolean",
@@ -341,10 +354,39 @@
         }
       }
     },
+    "agent": {
+      "type": "object",
+      "title": "Agent config rules",
+      "description": "Settings for the checks on committed coding agent config files, read by --files.\nhttps://commit-check.com/configuration/#agent",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Report risky settings in the coding agent config files a commit touches: MCP servers approved without asking (CC601), API requests sent to another endpoint (CC602), commands run without asking or outside the sandbox (CC603), and agent workflows anyone can start (CC604).\nhttps://commit-check.com/rules/#agent-config-rules"
+        },
+        "allow_mcp_servers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "MCP servers, by name, that a committed setting may approve.\nhttps://commit-check.com/rules/#cc601"
+        },
+        "allow_api_endpoints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "API endpoint URLs a committed setting may send requests to, such as a company's LLM gateway. Matched exactly; a trailing slash is ignored.\nhttps://commit-check.com/rules/#cc602"
+        }
+      }
+    },
     "pull_request": {
       "type": "object",
       "title": "Pull request rules",
-      "description": "Settings for pull requests, read by the GitHub App and, for ai_declaration_checkboxes, by the CLI and the Action.\nhttps://commit-check.com/configuration/#pull_request",
+      "description": "Settings for pull requests. The CLI and the Action read some of them; the ones marked so are read by the GitHub App only.\nhttps://commit-check.com/configuration/#pull_request",
       "additionalProperties": true,
       "properties": {
         "check": {
@@ -371,6 +413,46 @@
           ],
           "default": []
         },
+        "require_issue_reference": {
+          "type": "boolean",
+          "default": false,
+          "description": "A pull request description must name an issue: #123, GH-123, owner/repo#123, or a link to an issue or a Jira ticket.\nhttps://commit-check.com/rules/#cc502"
+        },
+        "issue_reference_pattern": {
+          "type": "string",
+          "default": "",
+          "description": "A regex that replaces what counts as naming an issue, such as the Jira keys of one project.\nhttps://commit-check.com/rules/#cc502"
+        },
+        "description_min_length": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Characters of the author's own words a pull request description needs. HTML comments, headings, task-list lines, rules and empty bullets do not count. 0 turns the check off.\nhttps://commit-check.com/rules/#cc503"
+        },
+        "max_changed_files": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "The most files a pull request may change, counted from the merge base. 0 turns the check off.\nhttps://commit-check.com/rules/#cc504"
+        },
+        "ai_max_changed_files": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "The same cap for a pull request with a commit that has an AI trailer or an AI author; when both apply, the smaller wins. 0 turns it off.\nhttps://commit-check.com/rules/#cc504"
+        },
+        "max_changed_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "The most lines a pull request may add and remove in all, counted from the merge base. Lock files and binary files count nothing. 0 turns the check off.\nhttps://commit-check.com/rules/#cc505"
+        },
+        "ai_max_changed_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "The same cap for a pull request with a commit that has an AI trailer or an AI author; when both apply, the smaller wins. 0 turns it off.\nhttps://commit-check.com/rules/#cc505"
+        },
         "body_ai_attribution": {
           "type": "boolean",
           "default": false,
@@ -389,6 +471,18 @@
             }
           ],
           "default": false
+        },
+        "max_open_per_author": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "GitHub App only. How many pull requests one author may have open in the repository at a time; one more is closed with a comment and the pr-limit label. Whoever can push to the repository, and bots, are not limited. 0 means no cap.\nhttps://commit-check.com/guides/github-app/#open-pull-requests-per-author"
+        },
+        "max_open_exempt_after_merged": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "GitHub App only. Authors with at least this many merged pull requests in the repository are not limited by max_open_per_author. 0 exempts nobody.\nhttps://commit-check.com/guides/github-app/#open-pull-requests-per-author"
         }
       }
     },
