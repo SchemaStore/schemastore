@@ -60,14 +60,19 @@
     },
     "assignee": {
       "type": "string",
-      "maxLength": 39,
-      "pattern": "^[a-zA-Z0-9](-?[a-zA-Z0-9])*$",
+      "maxLength": 40,
+      "pattern": "^[a-zA-Z0-9]+([-._][a-zA-Z0-9]+)*$",
       "examples": ["SampleAssignee"]
     },
     "label": {
       "type": "string",
       "minLength": 1,
       "examples": ["Sample label"]
+    },
+    "hide_label": {
+      "description": "Specify whether to hide the label\nhttps://docs.gitea.com/next/usage/issues-prs/issue-pull-request-templates#yaml-templates",
+      "type": "boolean",
+      "default": false
     },
     "description": {
       "type": "string",
@@ -167,6 +172,9 @@
                     "$ref": "#/definitions/label",
                     "description": "A short textarea description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#textarea"
                   },
+                  "hide_label": {
+                    "$ref": "#/definitions/hide_label"
+                  },
                   "description": {
                     "$ref": "#/definitions/description",
                     "description": "A long textarea description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#textarea"
@@ -230,6 +238,9 @@
                     "$ref": "#/definitions/label",
                     "description": "A short input description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#input"
                   },
+                  "hide_label": {
+                    "$ref": "#/definitions/hide_label"
+                  },
                   "description": {
                     "$ref": "#/definitions/description",
                     "description": "A long input description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#input"
@@ -289,12 +300,20 @@
                     "$ref": "#/definitions/label",
                     "description": "A short dropdown description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#dropdown"
                   },
+                  "hide_label": {
+                    "$ref": "#/definitions/hide_label"
+                  },
                   "description": {
                     "$ref": "#/definitions/description",
                     "description": "A long dropdown description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#dropdown"
                   },
                   "multiple": {
                     "description": "Specify whether allow a multiple choices\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#dropdown",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "list": {
+                    "description": "Specify whether to show the selected choices as a list\nhttps://docs.gitea.com/next/usage/issues-prs/issue-pull-request-templates#dropdown",
                     "type": "boolean",
                     "default": false
                   },
@@ -361,6 +380,9 @@
                     "$ref": "#/definitions/label",
                     "description": "A short checkbox list description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#checkboxes"
                   },
+                  "hide_label": {
+                    "$ref": "#/definitions/hide_label"
+                  },
                   "description": {
                     "$ref": "#/definitions/description",
                     "description": "A long checkbox list description\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#checkboxes"
@@ -419,6 +441,12 @@
       "minLength": 1,
       "examples": ["Sample about"]
     },
+    "description": {
+      "description": "An issue template description, used when `about` is not set\nhttps://docs.gitea.com/next/usage/issues-prs/issue-pull-request-templates#yaml-templates",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["Sample description"]
+    },
     "body": {
       "description": "An issue template body\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#syntax-for-yaml-template",
       "type": "array",
@@ -431,7 +459,9 @@
       "description": "An issue template assignees\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#syntax-for-yaml-template",
       "oneOf": [
         {
-          "$ref": "#/definitions/assignee"
+          "description": "Usernames separated by commas",
+          "type": "string",
+          "examples": ["user1,user2"]
         },
         {
           "type": "array",
@@ -445,25 +475,40 @@
     },
     "labels": {
       "description": "An issue template labels\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#syntax-for-yaml-template",
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "examples": [
-          "Sample label",
-          "bug",
-          "documentation",
-          "duplicate",
-          "enhancement",
-          "good first issue",
-          "help wanted",
-          "invalid",
-          "question",
-          "wontfix"
-        ]
-      }
+      "oneOf": [
+        {
+          "description": "Labels separated by commas",
+          "type": "string",
+          "examples": ["bug,help wanted"]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Sample label",
+              "bug",
+              "documentation",
+              "duplicate",
+              "enhancement",
+              "good first issue",
+              "help wanted",
+              "invalid",
+              "question",
+              "wontfix"
+            ]
+          }
+        }
+      ]
+    },
+    "ref": {
+      "description": "A branch to set on the new issue, or `refs/tags/<tag>` for a tag\nhttps://docs.gitea.com/next/usage/issues-prs/issue-pull-request-templates#markdown-templates",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["main"]
     },
     "title": {
       "description": "An issue template title\nhttps://docs.gitea.com/next/usage/issue-pull-request-templates#syntax-for-yaml-template",
@@ -472,7 +517,21 @@
       "examples": ["Sample title", "Bug: ", "Feature: "]
     }
   },
-  "required": ["name", "about", "body"],
+  "required": ["name", "body"],
+  "anyOf": [
+    {
+      "properties": {
+        "about": true
+      },
+      "required": ["about"]
+    },
+    {
+      "properties": {
+        "description": true
+      },
+      "required": ["description"]
+    }
+  ],
   "title": "GitHub issue forms config file schema",
   "type": "object"
 }
