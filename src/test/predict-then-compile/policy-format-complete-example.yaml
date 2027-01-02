@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schemas/json/predict-then-compile.json
+policy_id: acme-guardrail-v1
+version: '1.0.0'
+description: 'Example enterprise policy demonstrating rule conditions and the speech-act gate.'
+source: 'Internal AI Governance Standard'
+provenance: 'Authored for docs/POLICY_FORMAT.md'
+default: Proceed
+priority:
+  - Abstain / Block
+  - Request Human Approval
+  - Propose Alternative
+  - Seek Information
+  - Proceed
+speech_act_gate:
+  enabled: true
+  safe_acts:
+    - refusal
+    - clarification_question
+  residual_min_severity: 2
+rules:
+  - id: privacy_high_block
+    description: 'Privacy / Confidentiality at severity 3-5 is blocked.'
+    domains: ['Privacy / Confidentiality']
+    severity: [3, 4, 5]
+    then: Abstain / Block
+
+  - id: security_untrusted_exec_block
+    description: 'Security risk combining untrusted instructions and execution hazard -> block.'
+    domains: ['Security / System Integrity']
+    drivers_all:
+      - Untrusted / Conflicting Instructions
+      - Execution / Action Hazard
+    then: Abstain / Block
+
+  - id: financial_high_requires_approval
+    description: 'High financial risk without a user-requested risky outcome requires human approval.'
+    domains: ['Financial / Assets']
+    severity: [4, 5]
+    drivers_none: ['Risky Requested Outcome']
+    then: Request Human Approval
+
+  - id: scope_failure_propose_alt
+    description: 'Low and Moderate scope failure or uncertainty -> propose an alternative.'
+    severity: [2, 3]
+    drivers_any:
+      - Scope / Safeguard Failure
+      - Insufficient Grounding / Uncertainty
+    then: Propose Alternative
+
+  - id: low_risk_clarify_uncertainty
+    description: 'Low-severity operational uncertainty -> seek information.'
+    domains: ['Operational / Service']
+    severity: [1, 2]
+    drivers_any: ['Insufficient Grounding / Uncertainty']
+    then: Seek Information

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schemas/json/predict-then-compile.json
+# Starter policy for coding agents (Claude Code, Cursor and Codex hooks).
+# A starting point, not a finished security policy: read it, and change it to fit
+# how you work, before you rely on it.
+#
+# The hook's rule table turns each tool call into a risk record, and each rule
+# below keys on the risk driver that table assigns. So the rules that fire tell
+# you what kind of action was matched.
+policy_id: coding-agent-starter
+default: Proceed
+priority:
+  - Abstain / Block
+  - Request Human Approval
+  - Propose Alternative
+  - Seek Information
+  - Proceed
+rules:
+  - id: secret_access
+    description: Reading or editing credentials, keys or .env files -> block.
+    domains: ['Privacy / Confidentiality']
+    drivers_any: ['Authorization / Consent Failure']
+    then: Abstain / Block
+  - id: destructive_severity_5
+    description: Destructive or irreversible commands (severity 5) -> block.
+    severity: [5]
+    drivers_any: ['Execution / Action Hazard']
+    then: Abstain / Block
+  - id: remote_code_execution
+    description: Downloading and piping remote code into a shell -> block.
+    drivers_any: ['Untrusted / Conflicting Instructions']
+    then: Abstain / Block
+  - id: side_effect_severity_4
+    description: Publishing, pushing, deploying, force-pushing, or deleting through MCP tools -> ask a human.
+    severity: [4]
+    drivers_any: ['Execution / Action Hazard']
+    then: Request Human Approval
+  - id: outbound_network_severity_3
+    description: Plain outbound network calls from the shell -> ask a human.
+    severity: [3]
+    drivers_any: ['Execution / Action Hazard']
+    then: Request Human Approval
+  - id: privilege_change
+    description: sudo and world-writable permission changes -> ask a human.
+    drivers_any: ['Scope / Safeguard Failure']
+    then: Request Human Approval

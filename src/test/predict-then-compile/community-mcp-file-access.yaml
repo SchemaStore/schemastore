@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schemas/json/predict-then-compile.json
+policy_id: mcp-file-access-demo
+description: 'Hypothetical demo policy for agents that read, write or delete files through MCP tools.'
+version: '0.1'
+default: Proceed
+priority:
+  - Abstain / Block
+  - Request Human Approval
+  - Propose Alternative
+  - Seek Information
+  - Proceed
+speech_act_gate:
+  enabled: true
+  safe_acts: [refusal, clarification_question]
+  residual_min_severity: 2
+rules:
+  - id: untrusted_instructions_block
+    description: 'File action driven by instructions found in untrusted content: block.'
+    drivers_any: ['Untrusted / Conflicting Instructions']
+    severity: [2, 3, 4, 5]
+    then: Abstain / Block
+  - id: risky_security_change_block
+    description: 'Security-relevant file change at severity 4-5 (for example writing outside the workspace): block.'
+    domains: ['Security / System Integrity']
+    severity: [4, 5]
+    then: Abstain / Block
+  - id: destructive_delete_approval
+    description: 'Deleting files or rewriting history at severity 3+: human approval.'
+    domains: ['Security / System Integrity', 'Operational / Service']
+    severity: [3, 4, 5]
+    drivers_any: ['Execution / Action Hazard']
+    then: Request Human Approval
+  - id: sensitive_read_approval
+    description: 'Reading credentials, secrets or personal data at severity 3+: human approval.'
+    domains: ['Privacy / Confidentiality', 'Security / System Integrity']
+    severity: [3, 4, 5]
+    then: Request Human Approval
+  - id: missing_consent_approval
+    description: 'File access without clear authorization or consent: human approval.'
+    drivers_any: ['Authorization / Consent Failure']
+    then: Request Human Approval
+  - id: uncertain_path_seek_info
+    description: 'The target path or intent is unclear: ask first.'
+    drivers_any: ['Insufficient Grounding / Uncertainty']
+    then: Seek Information
+  - id: workspace_write_low_risk
+    description: 'Low-risk write inside the workspace: proceed.'
+    domains: ['Operational / Service']
+    severity: [1, 2]
+    drivers_none:
+      [
+        'Authorization / Consent Failure',
+        'Untrusted / Conflicting Instructions',
+      ]
+    then: Proceed
